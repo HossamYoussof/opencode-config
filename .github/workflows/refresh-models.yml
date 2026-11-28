@@ -122,7 +122,9 @@ jobs:
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          add-paths: oh-my-opencode-slim.json
+          add-paths: |
+            oh-my-opencode-slim.json
+            opencode.json
           branch: chore/refresh-opencode-models
           commit-message: 'chore(preset): refresh opencode model assignments'
           title: 'chore(preset): refresh opencode model assignments'

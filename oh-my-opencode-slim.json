@@ -263,16 +263,15 @@
       "orchestrator": {
         "model": [
           {
-            "id": "sovereigneg/claude-opus-4.8",
+            "id": "sovereigneg/qwen4-max",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/qwen3.8-max",
+            "id": "sovereigneg/claude-opus-5.5",
             "variant": "high"
           },
-          "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
           {
-            "id": "sovereigneg/claude-sonnet-4.6",
+            "id": "sovereigneg/nvidia-nemotron-3-ultra-550b-a55b",
             "variant": "high"
           }
         ],
@@ -284,20 +283,12 @@
       "oracle": {
         "model": [
           {
-            "id": "sovereigneg/claude-opus-4.8",
-            "variant": "max"
-          },
-          {
-            "id": "sovereigneg/deepseek-v3.1-terminus",
+            "id": "sovereigneg/qwen4-max",
             "variant": "high"
           },
-          {
-            "id": "sovereigneg/beam-1.0-501b-a23b",
-            "variant": "high"
-          },
-          "sovereigneg/qwen4-max"
+          "sovereigneg/gemini-2.5-pro",
+          "sovereigneg/claude-opus-4.8"
         ],
-        "variant": "max",
         "skills": [
           "simplify"
         ]
@@ -305,15 +296,15 @@
       "explorer": {
         "model": [
           {
-            "id": "sovereigneg/deepseek-v4.1-flash",
+            "id": "sovereigneg/inkling-2-small",
             "variant": "low"
           },
           {
-            "id": "sovereigneg/qwen3.8-flash",
+            "id": "sovereigneg/minimax-m3.1-flash",
             "variant": "low"
           },
           {
-            "id": "sovereigneg/claude-haiku-4.5",
+            "id": "sovereigneg/deepseek-v4-flash-vision-exp",
             "variant": "low"
           }
         ],
@@ -323,11 +314,17 @@
       "designer": {
         "model": [
           {
-            "id": "sovereigneg/claude-sonnet-4.6",
+            "id": "sovereigneg/qwen4-max",
             "variant": "medium"
           },
-          "sovereigneg/qwen3-coder-30b-a3b-instruct",
-          "sovereigneg/SovereignEG/Qwen3.8-27B-FP8"
+          {
+            "id": "sovereigneg/kimi-k3.1-pro",
+            "variant": "medium"
+          },
+          {
+            "id": "sovereigneg/minimax-m3.1-flash",
+            "variant": "medium"
+          }
         ],
         "variant": "medium",
         "skills": []
@@ -335,15 +332,15 @@
       "fixer": {
         "model": [
           {
-            "id": "sovereigneg/qwen3-coder-30b-a3b-instruct",
+            "id": "sovereigneg/claude-opus-5.5",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/claude-sonnet-4.6",
+            "id": "sovereigneg/qwen4-max",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/deepseek-v4.1-flash",
+            "id": "sovereigneg/claude-opus-5",
             "variant": "high"
           }
         ],

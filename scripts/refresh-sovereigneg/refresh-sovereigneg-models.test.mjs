@@ -30,6 +30,8 @@ import {
   serializeModelArray,
   isNonChatModel,
   normalizeModels,
+  buildOpencodeModelsMap,
+  prepareOpencodeConfigUpdate,
   monthsSince,
 } from './refresh-sovereigneg-models.mjs';
 
@@ -196,6 +198,37 @@ describe('model filtering and normalization', () => {
     assert.equal(normalized[2].id, 'lingsante-3.1-air-vl');
     assert.equal(normalized[2].attachment, true);
     assert.equal(normalized[2].reasoning, true);
+  });
+
+  test('buildOpencodeModelsMap and prepareOpencodeConfigUpdate sync coding models cleanly', () => {
+    const tmpOpencode = resolve(FIXTURES, 'opencode-sync.json');
+    mkdirSync(FIXTURES, { recursive: true });
+    writeFileSync(tmpOpencode, JSON.stringify({
+      provider: {
+        sovereigneg: {
+          npm: '@ai-sdk/openai-compatible',
+          models: {
+            'bge-m3': { name: 'bge-m3', limit: { context: 8192, output: 512 } },
+            'claude-opus-4.8': { name: 'claude-opus-4.8', limit: { context: 1000000, output: 16384 } }
+          }
+        }
+      }
+    }, null, 2));
+
+    const candidates = [
+      { id: 'lingsante-3.1-air-vl', name: 'lingsante-3.1-air-vl', limit: { context: 131072, output: 16384 }, reasoning: true, attachment: true },
+      { id: 'claude-opus-4.8', name: 'claude-opus-4.8', limit: { context: 1000000, output: 0 }, reasoning: false, attachment: false }
+    ];
+    const map = buildOpencodeModelsMap(candidates);
+    assert.deepEqual(Object.keys(map), ['claude-opus-4.8', 'lingsante-3.1-air-vl']);
+    assert.equal(map['claude-opus-4.8'].limit.output, 16384);
+    assert.equal(map['lingsante-3.1-air-vl'].reasoning, true);
+    assert.equal(map['lingsante-3.1-air-vl'].attachment, true);
+
+    const upd = prepareOpencodeConfigUpdate(tmpOpencode, candidates);
+    assert.equal(upd.changed, true);
+    assert.deepEqual(upd.added, ['lingsante-3.1-air-vl']);
+    assert.deepEqual(upd.removed, ['bge-m3']);
   });
 });
 

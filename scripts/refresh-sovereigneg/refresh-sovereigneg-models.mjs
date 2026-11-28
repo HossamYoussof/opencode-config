@@ -3,7 +3,9 @@
  * refresh-sovereigneg-models.mjs
  *
  * Picks the best-fit SovereignEG models for each agent role in the
- * `sovereigneg` preset of oh-my-opencode-slim.json using deterministic scoring.
+ * `sovereigneg` preset of oh-my-opencode-slim.json using deterministic scoring,
+ * and syncs `provider.sovereigneg.models` in opencode.json with the live
+ * SovereignEG chat/coding models.
  *
  * Models are fetched live from the SovereignEG OpenAI-compatible catalog via
  * direct HTTP to https://backend.sovereigneg.com/v1/models (using
@@ -287,6 +289,45 @@ function loadOpencodeProviderModels(opencodeConfigPath = DEFAULT_OPENCODE_CONFIG
   } catch {
     return {};
   }
+}
+
+/** Build the sorted `provider.sovereigneg.models` map for opencode.json from eligible chat/coding models. */
+function buildOpencodeModelsMap(candidates) {
+  const sorted = [...candidates].sort((a, b) => a.id.localeCompare(b.id));
+  const out = {};
+  for (const m of sorted) {
+    const context = m.limit?.context ?? 0;
+    const output = (m.limit?.output ?? 0) > 0 ? m.limit.output : 16384;
+    const entry = {
+      name: m.name || m.id,
+      limit: { context, output }
+    };
+    if (m.reasoning) entry.reasoning = true;
+    if (m.attachment) entry.attachment = true;
+    out[m.id] = entry;
+  }
+  return out;
+}
+
+/** Compute updated opencode.json content if `provider.sovereigneg.models` needs syncing. */
+function prepareOpencodeConfigUpdate(opencodeConfigPath, candidates) {
+  const full = resolve(ROOT, opencodeConfigPath);
+  if (!existsSync(full)) return { path: full, changed: false, newRaw: null, added: [], removed: [] };
+  const raw = readFileSync(full, 'utf8');
+  let obj;
+  try { obj = JSON.parse(raw); } catch { return { path: full, changed: false, newRaw: null, added: [], removed: [] }; }
+  if (!obj?.provider?.sovereigneg) return { path: full, changed: false, newRaw: null, added: [], removed: [] };
+
+  const prevModels = obj.provider.sovereigneg.models || {};
+  const nextModels = buildOpencodeModelsMap(candidates);
+  const prevKeys = new Set(Object.keys(prevModels));
+  const nextKeys = new Set(Object.keys(nextModels));
+  const added = [...nextKeys].filter(k => !prevKeys.has(k));
+  const removed = [...prevKeys].filter(k => !nextKeys.has(k));
+
+  obj.provider.sovereigneg.models = nextModels;
+  const newRaw = JSON.stringify(obj, null, 2);
+  return { path: full, changed: newRaw !== raw, newRaw, added, removed };
 }
 
 const NON_CHAT_MODEL_RE = /(?:^|\/|-)(?:embed|minilm|bge|e5|clip|rerank|flux|bria|fibo|pro-image|whisper|tts|safety|guard)(?:-|$|\/|[a-z]*)/i;
@@ -747,7 +788,9 @@ Options:
   }
 
   const newRaw = JSON.stringify(newConfig, null, 2);
-  const changed = newRaw !== configRaw;
+  const presetChanged = newRaw !== configRaw;
+  const opencodeUpdate = prepareOpencodeConfigUpdate(opts.opencodeConfig, workingCandidates);
+  const changed = presetChanged || opencodeUpdate.changed;
 
   const report = buildReport(results, config);
   if (opts.report) {
@@ -755,6 +798,10 @@ Options:
     log(`Report written to ${opts.report}`);
   } else {
     console.log(report);
+  }
+
+  if (opencodeUpdate.changed) {
+    log(`opencode.json sovereigneg models: +${opencodeUpdate.added.length} added, -${opencodeUpdate.removed.length} removed (${workingCandidates.length} coding models)`);
   }
 
   if (opts.check) {
@@ -766,10 +813,15 @@ Options:
     process.exit(changed ? 1 : 0);
   }
 
-  if (changed) {
+  if (presetChanged) {
     writeFileSync(configPath, newRaw);
     log(`Updated ${configPath}`);
-  } else {
+  }
+  if (opencodeUpdate.changed) {
+    writeFileSync(opencodeUpdate.path, opencodeUpdate.newRaw);
+    log(`Updated ${opencodeUpdate.path}`);
+  }
+  if (!changed) {
     log('No changes — config already optimal');
   }
 }
@@ -826,5 +878,7 @@ export {
   DEFAULT_REASONING_VARIANTS,
   isNonChatModel,
   normalizeModels,
+  buildOpencodeModelsMap,
+  prepareOpencodeConfigUpdate,
   monthsSince,
 };
