@@ -157,23 +157,45 @@ describe('model filtering and normalization', () => {
     assert.equal(isNonChatModel('deepseek-v4.1-flash'), false);
   });
 
-  test('normalizeModels enriches API models with opencode.json metadata', () => {
+  test('normalizeModels enriches API models with opencode.json metadata and native SovereignEG fields', () => {
     const rawApi = {
       'claude-opus-4.8': { id: 'claude-opus-4.8', created: 1700000000 },
-      'SovereignEG/Qwen3.8-27B-FP8': { id: 'SovereignEG/Qwen3.8-27B-FP8', created: 1700000000 },
+      'SovereignEG/Qwen3.8-27B-FP8': {
+        id: 'SovereignEG/Qwen3.8-27B-FP8',
+        display_name: 'Qwen3.8-27B-FP8',
+        modality: 'chat',
+        status: 'live',
+        context_window: 131072,
+        published_at: '2026-08-26T14:15:54.557110+00:00',
+        supported_parameters: ['reasoning_effort', 'tools']
+      },
+      'lingsante-3.1-air-vl': {
+        id: 'lingsante-3.1-air-vl',
+        modality: 'chat',
+        status: 'live',
+        context_window: 131072,
+        max_output_tokens: 16384,
+        supported_parameters: ['reasoning']
+      },
+      'non-chat-embed': { id: 'custom-model', modality: 'embed', status: 'live', context_window: 8192 },
+      'sunset-chat': { id: 'old-chat', modality: 'chat', status: 'deprecated', context_window: 8192 },
       'bge-m3': { id: 'bge-m3', created: 1700000000 },
       'unknown-no-meta': { id: 'unknown-no-meta', created: 1700000000 }
     };
     const opencodeMeta = {
       'claude-opus-4.8': { name: 'claude-opus-4.8', limit: { context: 1000000, output: 16384 } },
-      'SovereignEG/Qwen3.8-27B-FP8': { name: 'Qwen3.8-27B-FP8', limit: { context: 131072, output: 16384 } },
       'bge-m3': { name: 'bge-m3', limit: { context: 8192, output: 512 } }
     };
     const normalized = normalizeModels(rawApi, opencodeMeta);
-    assert.equal(normalized.length, 2);
+    assert.equal(normalized.length, 3);
     assert.equal(normalized[0].id, 'claude-opus-4.8');
     assert.equal(normalized[0].limit.context, 1000000);
     assert.equal(normalized[1].id, 'SovereignEG/Qwen3.8-27B-FP8');
+    assert.equal(normalized[1].reasoning, true);
+    assert.deepEqual(supportedVariants(normalized[1]), ['low', 'medium', 'high']);
+    assert.equal(normalized[2].id, 'lingsante-3.1-air-vl');
+    assert.equal(normalized[2].attachment, true);
+    assert.equal(normalized[2].reasoning, true);
   });
 });
 

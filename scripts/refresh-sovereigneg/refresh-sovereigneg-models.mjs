@@ -187,6 +187,10 @@ function supportedVariants(model) {
   }
   if (ro && typeof ro === 'object') return expandDescriptor(ro);
   if (typeof ro === 'string' && ro.trim()) return fromValues([ro]);
+
+  if (Array.isArray(model?.supported_parameters) && model.supported_parameters.includes('reasoning_effort')) {
+    return [...DEFAULT_REASONING_VARIANTS];
+  }
   return [];
 }
 
@@ -287,15 +291,17 @@ function loadOpencodeProviderModels(opencodeConfigPath = DEFAULT_OPENCODE_CONFIG
 
 const NON_CHAT_MODEL_RE = /(?:^|\/|-)(?:embed|minilm|bge|e5|clip|rerank|flux|bria|fibo|pro-image|whisper|tts|safety|guard)(?:-|$|\/|[a-z]*)/i;
 
-/** Return true if a model ID represents a non-chat model (embeddings, image-gen, audio, guard). */
+/** Return true if a model ID represents a non-chat or non-live model (embeddings, rerank, image-gen, audio, guard). */
 function isNonChatModel(id, model = {}) {
+  if (model.modality && String(model.modality).toLowerCase() !== 'chat') return true;
+  if (model.status && String(model.status).toLowerCase() !== 'live') return true;
   const stripped = stripModelPrefix(id);
   if (NON_CHAT_MODEL_RE.test(stripped)) return true;
   if (model.type && !['chat', 'text', 'completion'].includes(String(model.type).toLowerCase())) return true;
   return false;
 }
 
-/** Enrich SovereignEG catalog models with scoring metadata from opencode.json and API fields. */
+/** Enrich SovereignEG catalog models with scoring metadata from native API fields and opencode.json. */
 function normalizeModels(rawModels, opencodeModels = {}) {
   const models = [];
   for (const [id, m] of Object.entries(rawModels)) {
@@ -303,10 +309,19 @@ function normalizeModels(rawModels, opencodeModels = {}) {
     if (isNonChatModel(stripped, m)) continue;
 
     const meta = opencodeModels[stripped] ?? opencodeModels[id] ?? {};
-    const context = m.limit?.context ?? m.context_length ?? meta.limit?.context ?? 0;
+    const context = m.limit?.context ?? m.context_window ?? m.context_length ?? meta.limit?.context ?? 0;
     const output = m.limit?.output ?? m.max_output_tokens ?? meta.limit?.output ?? 0;
-    const reasoning = Boolean(m.reasoning ?? meta.reasoning ?? false);
-    const attachment = Boolean(m.attachment ?? meta.attachment ?? false);
+    const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+    const reasoning = Boolean(
+      m.reasoning ??
+      meta.reasoning ??
+      params.some(p => p === 'reasoning' || p === 'reasoning_effort' || p === 'include_reasoning')
+    );
+    const attachment = Boolean(
+      m.attachment ??
+      meta.attachment ??
+      (/(?:-vl\b|-vl-|vision)/i.test(stripped) || /\b(?:vision|multimodal)\b/i.test(m.description || ''))
+    );
     const variants = m.variants ?? meta.variants ?? [];
     const reasoningOptions = m.reasoning_options ?? m.reasoningOptions ?? meta.reasoning_options;
 
@@ -318,8 +333,10 @@ function normalizeModels(rawModels, opencodeModels = {}) {
       rawId: id,
       ...meta,
       ...m,
-      name: m.name ?? meta.name ?? stripped,
-      family: m.family ?? meta.family ?? '',
+      name: m.name ?? m.display_name ?? meta.name ?? stripped,
+      family: m.family ?? m.provider_handle ?? m.provider ?? meta.family ?? '',
+      description: m.description ?? meta.description ?? '',
+      release_date: m.release_date ?? m.published_at ?? meta.release_date,
       limit: { context, output },
       reasoning,
       attachment,
@@ -372,8 +389,8 @@ function classHintScore(model, classHints) {
 
 function scoreModel(model, roleConfig, global) {
   const { reasoningWeight, attachmentWeight, contextWeight, outputWeight,
-          recencyWeight, keywordWeight, classHintWeight, keywords, classHints,
-          requireAttachment } = roleConfig;
+    recencyWeight, keywordWeight, classHintWeight, keywords, classHints,
+    requireAttachment } = roleConfig;
 
   if (requireAttachment && !model.attachment) return -Infinity;
 
