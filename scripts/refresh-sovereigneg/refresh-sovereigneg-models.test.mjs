@@ -279,6 +279,27 @@ describe('scoring logic', () => {
     assert.equal(monthsSince('invalid'), 60);
     assert.ok(monthsSince(Math.floor(Date.now() / 1000)) <= 1);
   });
+
+  test('scoreModel rewards lower-cost models when lowCostWeight > 0', () => {
+    const roleCfg = {
+      reasoningWeight: 0,
+      attachmentWeight: 0,
+      contextWeight: 0,
+      outputWeight: 0,
+      recencyWeight: 0,
+      keywordWeight: 0,
+      classHintWeight: 0,
+      lowCostWeight: 1.5,
+      requireAttachment: false
+    };
+    const cheap = { id: 'cheap', pricing: { input_per_1m_egp: 1, output_per_1m_egp: 2 } };
+    const expensive = { id: 'expensive', pricing: { input_per_1m_egp: 100, output_per_1m_egp: 500 } };
+    const free = { id: 'free', cost: { input: 0, output: 0 } };
+    const noPricing = { id: 'noprice' };
+    assert.ok(scoreModel(free, roleCfg, global) > scoreModel(cheap, roleCfg, global));
+    assert.ok(scoreModel(cheap, roleCfg, global) > scoreModel(expensive, roleCfg, global));
+    assert.equal(scoreModel(noPricing, roleCfg, global), 0);
+  });
 });
 
 describe('variant support', () => {

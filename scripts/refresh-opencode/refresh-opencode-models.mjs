@@ -505,9 +505,20 @@ function classHintScore(model, classHints) {
   return score;
 }
 
+function lowCostScore(model) {
+  const input = model.pricing?.input_per_1m_egp ?? model.cost?.input;
+  const output = model.pricing?.output_per_1m_egp ?? model.cost?.output;
+  if (typeof input !== 'number' && typeof output !== 'number') return 0;
+  const inCost = typeof input === 'number' ? input : output;
+  const outCost = typeof output === 'number' ? output : input;
+  const avg = (inCost + outCost) / 2;
+  if (avg <= 0) return 1;
+  return 1 / (1 + avg / 10);
+}
+
 function scoreModel(model, roleConfig, global) {
   const { reasoningWeight, attachmentWeight, contextWeight, outputWeight,
-          recencyWeight, keywordWeight, classHintWeight, keywords, classHints,
+          recencyWeight, keywordWeight, classHintWeight, lowCostWeight, keywords, classHints,
           requireAttachment } = roleConfig;
 
   if (requireAttachment && !model.attachment) return -Infinity;
@@ -523,6 +534,7 @@ function scoreModel(model, roleConfig, global) {
   }
   if (keywordWeight) score += keywordWeight * keywordScore(model.description + ' ' + model.name + ' ' + model.family, keywords);
   if (classHintWeight) score += classHintWeight * classHintScore(model, classHints);
+  if (lowCostWeight) score += lowCostWeight * lowCostScore(model);
 
   return score;
 }

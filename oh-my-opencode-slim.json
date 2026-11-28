@@ -267,11 +267,11 @@
             "variant": "high"
           },
           {
-            "id": "sovereigneg/claude-opus-5.5",
+            "id": "sovereigneg/nvidia-nemotron-3-super-120b-a12b",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/nvidia-nemotron-3-ultra-550b-a55b",
+            "id": "sovereigneg/minimax-m3.1-flash",
             "variant": "high"
           }
         ],
@@ -295,56 +295,38 @@
       },
       "explorer": {
         "model": [
+          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/inkling-2-small",
+            "id": "sovereigneg/deepseek-v4.1-flash-1017",
             "variant": "low"
           },
           {
-            "id": "sovereigneg/minimax-m3.1-flash",
-            "variant": "low"
-          },
-          {
-            "id": "sovereigneg/deepseek-v4-flash-vision-exp",
+            "id": "sovereigneg/deepseek-v4-flash-0731",
             "variant": "low"
           }
         ],
-        "variant": "low",
         "skills": []
       },
       "designer": {
         "model": [
-          {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "medium"
-          },
-          {
-            "id": "sovereigneg/kimi-k3.1-pro",
-            "variant": "medium"
-          },
-          {
-            "id": "sovereigneg/minimax-m3.1-flash",
-            "variant": "medium"
-          }
+          "sovereigneg/qwen3.7-flash",
+          "sovereigneg/ling-3.0-flash-vl",
+          "sovereigneg/qwen3.5-flash-02-23"
         ],
-        "variant": "medium",
         "skills": []
       },
       "fixer": {
         "model": [
+          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/claude-opus-5.5",
+            "id": "sovereigneg/deepseek-v4.1-flash-1017",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/claude-opus-5",
+            "id": "sovereigneg/deepseek-v4-flash-0731",
             "variant": "high"
           }
         ],
-        "variant": "high",
         "skills": []
       }
     }
