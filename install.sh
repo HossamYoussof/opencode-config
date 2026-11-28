@@ -25,6 +25,7 @@ err()   { printf "${RED}✘ %s${NC}\n" "$*" >&2; exit 1; }
 # ---- installer options (set via flags; see usage in main) ----
 NON_INTERACTIVE=0
 SKIP_MCP=0
+INSTALL_TYPE="${OPENCODE_INSTALL_TYPE:-}"
 
 # Set to 1 when THIS run actually persists a new secret via
 # customize_opencode_json (gates the auto service-restart in main so
@@ -94,40 +95,6 @@ _is_blank() {
     *[![:space:]]*) return 1 ;;
     *) return 0 ;;
   esac
-}
-
-# Jenkins URL must look like http(s):// when provided.
-_valid_jenkins_url() {
-  case "$1" in
-    http://*|https://*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-# Trim leading/trailing whitespace without spawning sed/awk.
-_trim_ws() {
-  local v="$1"
-  v="${v#"${v%%[![:space:]]*}"}"
-  v="${v%"${v##*[![:space:]]}"}"
-  printf '%s' "$v"
-}
-
-# Strip a leading "Basic " prefix (case-insensitive) after trimming.
-# A bare "Basic" with no credentials is treated as empty.
-_strip_basic_prefix() {
-  local v
-  v="$(_trim_ws "$1")"
-  case "$v" in
-    [Bb][Aa][Ss][Ii][Cc])
-      printf '%s' ""
-      return 0
-      ;;
-    [Bb][Aa][Ss][Ii][Cc][[:space:]]*)
-      v="${v#*[[:space:]]}"
-      v="$(_trim_ws "$v")"
-      ;;
-  esac
-  printf '%s' "$v"
 }
 
 detect_os() {
@@ -598,20 +565,201 @@ install_opencode() {
   return 0
 }
 
+# Resolve the desktop installer download URL and target filename for the current OS and architecture.
+# Prints: <download_url> <filename>
+get_desktop_download_url() {
+  local os="$1"
+  local arch
+  arch="$(uname -m 2>/dev/null || echo "x86_64")"
+
+  local target_file=""
+  case "$os" in
+    macos)
+      case "$arch" in
+        arm64|aarch64) target_file="opencode-desktop-mac-arm64.dmg" ;;
+        *)             target_file="opencode-desktop-mac-x64.dmg" ;;
+      esac
+      ;;
+    linux)
+      case "$arch" in
+        arm64|aarch64) target_file="opencode-desktop-linux-arm64.AppImage" ;;
+        *)             target_file="opencode-desktop-linux-x86_64.AppImage" ;;
+      esac
+      ;;
+    windows)
+      case "$arch" in
+        arm64|aarch64) target_file="opencode-desktop-win-arm64.exe" ;;
+        *)             target_file="opencode-desktop-win-x64.exe" ;;
+      esac
+      ;;
+    *)
+      err "Unsupported OS for Desktop installation: $os"
+      ;;
+  esac
+
+  local api_url="https://opencode.ai/update/api/latest/desktop"
+  local download_url=""
+
+  if command -v curl &>/dev/null && command -v python3 &>/dev/null; then
+    local json_response
+    json_response="$(curl -fsSL --connect-timeout 5 --max-time 10 "$api_url" 2>/dev/null || true)"
+    if [[ -n "$json_response" ]]; then
+      download_url="$(python3 -c "
+import sys, json
+target = sys.argv[1]
+try:
+    data = json.loads(sys.argv[2])
+    files = data['artifacts'][0]['metadata']['files']
+    if target in files:
+        print(files[target]['url'])
+except Exception:
+    pass
+" "$target_file" "$json_response" 2>/dev/null || true)"
+    fi
+  fi
+
+  # Fallback to standard URL scheme if API lookup failed
+  if [[ -z "$download_url" ]]; then
+    local fallback_version="2.4.1"
+    download_url="https://opencode.ai/files/bin/${fallback_version}/${target_file}"
+  fi
+
+  printf '%s %s\n' "$download_url" "$target_file"
+}
+
+# Locate an existing OpenCode Desktop installation for the current OS.
+# Prints the path if found and returns 0; otherwise returns 1.
+find_desktop_app() {
+  local os="$1"
+  case "$os" in
+    macos)
+      local app
+      for app in "/Applications/OpenCode.app" "$HOME/Applications/OpenCode.app"; do
+        if [[ -d "$app" ]]; then
+          printf '%s\n' "$app"
+          return 0
+        fi
+      done
+      ;;
+    linux)
+      if command -v opencode-desktop &>/dev/null; then
+        command -v opencode-desktop
+        return 0
+      fi
+      local bin
+      for bin in \
+        "/usr/bin/opencode-desktop" \
+        "/usr/local/bin/opencode-desktop" \
+        "/opt/OpenCode/opencode-desktop" \
+        "/opt/opencode-desktop/opencode-desktop" \
+        "$HOME/.local/bin/opencode-desktop"; do
+        if [[ -x "$bin" ]]; then
+          printf '%s\n' "$bin"
+          return 0
+        fi
+      done
+      local dir match
+      for dir in "$HOME/.local/bin" "$HOME/Applications" "$HOME/Downloads"; do
+        [[ -d "$dir" ]] || continue
+        for match in "$dir"/opencode-desktop*.AppImage "$dir"/OpenCode*.AppImage; do
+          if [[ -e "$match" ]]; then
+            printf '%s\n' "$match"
+            return 0
+          fi
+        done
+      done
+      ;;
+    windows)
+      local exe
+      local local_app="${LOCALAPPDATA:-}"
+      local prog_files="${PROGRAMFILES:-${ProgramFiles:-}}"
+      local prog_files_x86="${PROGRAMFILES_X86:-}"
+      for exe in \
+        "${local_app:+$local_app/Programs/OpenCode/OpenCode.exe}" \
+        "${local_app:+$local_app/OpenCode/OpenCode.exe}" \
+        "${prog_files:+$prog_files/OpenCode/OpenCode.exe}" \
+        "${prog_files_x86:+$prog_files_x86/OpenCode/OpenCode.exe}"; do
+        if [[ -n "$exe" && -f "$exe" ]]; then
+          printf '%s\n' "$exe"
+          return 0
+        fi
+      done
+      ;;
+  esac
+  return 1
+}
+
+# Download and launch the Desktop installer
+download_and_install_desktop() {
+  local os="$1"
+
+  local existing_app
+  if existing_app="$(find_desktop_app "$os")"; then
+    ok "OpenCode Desktop is already installed (${existing_app}). Skipping download."
+    return 0
+  fi
+
+  info "Resolving OpenCode Desktop download..."
+
+  local info_str
+  info_str="$(get_desktop_download_url "$os")"
+  local download_url filename
+  download_url="$(echo "$info_str" | awk '{print $1}')"
+  filename="$(echo "$info_str" | awk '{print $2}')"
+
+  local download_dir="$HOME/Downloads"
+  if [[ ! -d "$download_dir" || ! -w "$download_dir" ]]; then
+    download_dir="${TMPDIR:-/tmp}"
+  fi
+
+  local target_path="${download_dir}/${filename}"
+
+  info "Downloading OpenCode Desktop (${filename}) to ${download_dir}..."
+  if command -v curl &>/dev/null; then
+    if ! curl -fL --progress-bar "$download_url" -o "$target_path"; then
+      err "Failed to download OpenCode Desktop from $download_url"
+    fi
+  elif command -v wget &>/dev/null; then
+    if ! wget -q --show-progress "$download_url" -O "$target_path"; then
+      err "Failed to download OpenCode Desktop from $download_url"
+    fi
+  else
+    err "Neither curl nor wget found. Cannot download OpenCode Desktop."
+  fi
+
+  ok "Downloaded OpenCode Desktop → ${target_path}"
+
+  case "$os" in
+    macos)
+      info "Opening installer image in Finder..."
+      open "$target_path" || warn "Could not open ${target_path} automatically. Open it manually in Finder."
+      ok "OpenCode Desktop installer opened. Drag OpenCode.app to Applications to complete setup."
+      ;;
+    linux)
+      chmod +x "$target_path" || true
+      info "OpenCode Desktop saved as executable AppImage: ${target_path}"
+      info "You can run it with: '${target_path}' or move it to ~/.local/bin/"
+      ;;
+    windows)
+      info "Launching installer..."
+      cmd.exe /c start "" "$target_path" 2>/dev/null || warn "Could not launch ${target_path} automatically. Run it from File Explorer."
+      ;;
+  esac
+}
+
 customize_opencode_json() {
   local src_file="$1"
   local staging_file="$2"
 
   cp "$src_file" "$staging_file"
 
-  # Secrets may come from the environment (non-interactive use):
-  # GITHUB_PAT, JENKINS_BASIC_AUTH, and the non-secret JENKINS_URL.
-  local github_pat="${GITHUB_PAT:-}" jenkins_url="${JENKINS_URL:-}" jenkins_auth="${JENKINS_BASIC_AUTH:-}"
+  # Secrets may come from the environment (non-interactive use): GITHUB_PAT.
+  local github_pat="${GITHUB_PAT:-}"
   local prompted=0
 
   if [[ "$SKIP_MCP" -eq 1 ]]; then
     info "Skipping MCP credential prompts (--skip-mcp)."
-    github_pat=""; jenkins_url=""; jenkins_auth=""
+    github_pat=""
     return 0
   elif [[ "$NON_INTERACTIVE" -eq 1 ]]; then
     info "Non-interactive mode: using credential values from the environment (if set)."
@@ -619,135 +767,40 @@ customize_opencode_json() {
     info "No interactive input available — using credential values from the environment (if set)."
   else
     prompted=1
-    local _pat="" _url="" _auth=""
+    local _pat=""
     # Only prompt for values not already provided via the environment.
     if [[ -z "$github_pat" ]]; then
       read -r -s -p "GitHub PAT for MCP (optional, Enter to skip): " _pat || true
       printf '\n'
       github_pat="$_pat"
     fi
-    if [[ -z "$jenkins_url" ]]; then
-      read -r -p "Jenkins URL (optional, Enter to skip) [https://jenkins-host/mcp-server/mcp]: " _url || true
-      jenkins_url="$_url"
-    fi
-    if [[ -z "$jenkins_auth" ]]; then
-      read -r -p "Jenkins Basic auth value - user:token base64 WITHOUT 'Basic ' prefix (optional, Enter to skip): " _auth || true
-      jenkins_auth="$_auth"
-    fi
-    _pat=""; _url=""; _auth=""
-    unset _pat _url _auth
+    _pat=""
+    unset _pat
   fi
 
   # Light validation: warn-and-skip bad values instead of storing them.
   if _is_blank "$github_pat"; then
     github_pat=""
   fi
-  if _is_blank "$jenkins_auth"; then
-    jenkins_auth=""
-  fi
-  jenkins_url="$(_trim_ws "$jenkins_url")"
-  if [[ -n "$jenkins_url" ]] && ! _valid_jenkins_url "$jenkins_url"; then
-    warn "Ignoring Jenkins URL '${jenkins_url}' — it must start with http:// or https://."
-    jenkins_url=""
-  fi
 
-  if [[ -z "${github_pat}" && -z "${jenkins_url}" && -z "${jenkins_auth}" ]]; then
+  if [[ -z "${github_pat}" ]]; then
     if [[ "$prompted" -eq 0 ]]; then
-      info "No MCP credentials in the environment — skipping (re-run interactively or set GITHUB_PAT / JENKINS_URL / JENKINS_BASIC_AUTH to configure)."
+      info "No MCP credentials in the environment — skipping (re-run interactively or set GITHUB_PAT to configure)."
     fi
     return 0
   fi
 
-  # Persist raw secrets to shell rc + current session only (one pass per
-  # rc file for all secrets). They are NEVER written into the deployed
-  # opencode.json; the JSON keeps `Bearer {env:GITHUB_PAT}` /
-  # `Basic {env:JENKINS_BASIC_AUTH}`.
-  local normalized_auth=""
-  if [[ -n "${jenkins_auth}" ]]; then
-    normalized_auth="$(_strip_basic_prefix "${jenkins_auth}")"
-    if _is_blank "$normalized_auth"; then
-      warn "Ignoring Jenkins auth value — it is empty after trimming."
-      normalized_auth=""
-      jenkins_auth=""
-    fi
-  fi
-
-  if [[ -n "${github_pat}" && -n "${normalized_auth}" ]]; then
-    export GITHUB_PAT="${github_pat}"
-    export JENKINS_BASIC_AUTH="${normalized_auth}"
-    if persist_secrets_to_rc "GITHUB_PAT" "${github_pat}" "JENKINS_BASIC_AUTH" "${normalized_auth}"; then
-      SECRETS_SAVED_THIS_RUN=1
-      ok "Saved GITHUB_PAT to shell rc; config keeps {env:GITHUB_PAT}."
-      ok "Saved JENKINS_BASIC_AUTH to shell rc; config keeps {env:JENKINS_BASIC_AUTH}."
-    fi
-  elif [[ -n "${github_pat}" ]]; then
-    export GITHUB_PAT="${github_pat}"
-    if persist_secret_to_rc "GITHUB_PAT" "${github_pat}"; then
-      SECRETS_SAVED_THIS_RUN=1
-      ok "Saved GITHUB_PAT to shell rc; config keeps {env:GITHUB_PAT}."
-    fi
-  elif [[ -n "${normalized_auth}" ]]; then
-    export JENKINS_BASIC_AUTH="${normalized_auth}"
-    if persist_secret_to_rc "JENKINS_BASIC_AUTH" "${normalized_auth}"; then
-      SECRETS_SAVED_THIS_RUN=1
-      ok "Saved JENKINS_BASIC_AUTH to shell rc; config keeps {env:JENKINS_BASIC_AUTH}."
-    fi
-  fi
-
-  local jenkins_auth_provided=0
-  if [[ -n "${normalized_auth}" ]]; then
-    jenkins_auth_provided=1
+  # Persist raw secrets to shell rc + current session only. They are NEVER
+  # written into the deployed opencode.json; the JSON keeps `Bearer {env:GITHUB_PAT}`.
+  export GITHUB_PAT="${github_pat}"
+  if persist_secret_to_rc "GITHUB_PAT" "${github_pat}"; then
+    SECRETS_SAVED_THIS_RUN=1
+    ok "Saved GITHUB_PAT to shell rc; config keeps {env:GITHUB_PAT}."
   fi
 
   # Reduce exposure of raw secrets in this shell.
   github_pat=""
-  jenkins_auth=""
-  normalized_auth=""
-  unset github_pat jenkins_auth normalized_auth
-
-  # Only the non-secret Jenkins URL is patched into the staging JSON.
-  if [[ -z "${jenkins_url}" && ${jenkins_auth_provided} -eq 0 ]]; then
-    return 0
-  fi
-
-  if ! command -v python3 &>/dev/null; then
-    warn "python3 not found — deploying opencode.json without patching Jenkins URL (secrets still saved to shell rc)."
-    return 0
-  fi
-
-  JENKINS_URL="${jenkins_url}" JENKINS_AUTH_PROVIDED="${jenkins_auth_provided}" \
-    python3 - "$staging_file" <<'PYEOF'
-import json
-import os
-import sys
-
-path = sys.argv[1]
-jurl = os.environ.get("JENKINS_URL", "").strip()
-auth_provided = os.environ.get("JENKINS_AUTH_PROVIDED", "0") == "1"
-
-with open(path) as f:
-    data = json.load(f)
-
-servers = data.setdefault("mcp", {}).setdefault("servers", {})
-
-# Secrets are never written here; placeholders like
-# `Bearer {env:GITHUB_PAT}` / `Basic {env:JENKINS_BASIC_AUTH}` stay as-is.
-# Only the non-secret Jenkins URL is patched.
-jenkins_provided = bool(jurl or auth_provided)
-if jenkins_provided:
-    jenkins = servers.setdefault("jenkins", {})
-    if jurl:
-        jenkins["url"] = jurl
-    jenkins.pop("disabled", None)
-
-with open(path, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PYEOF
-
-  if [[ -n "${jenkins_url}" || ${jenkins_auth_provided} -eq 1 ]]; then
-    ok "Patched Jenkins MCP URL (enabled)."
-  fi
+  unset github_pat
 }
 
 
@@ -791,35 +844,107 @@ deploy_configs() {
   _STAGING_FILE=""
 }
 
+prompt_install_type() {
+  if [[ -n "$INSTALL_TYPE" ]]; then
+    case "$(echo "$INSTALL_TYPE" | tr '[:upper:]' '[:lower:]')" in
+      terminal|cli|1) INSTALL_TYPE="terminal" ;;
+      desktop|gui|app|2) INSTALL_TYPE="desktop" ;;
+      both|all|3) INSTALL_TYPE="both" ;;
+      *)
+        warn "Unknown OPENCODE_INSTALL_TYPE '${INSTALL_TYPE}', defaulting to 'terminal'."
+        INSTALL_TYPE="terminal"
+        ;;
+    esac
+    return 0
+  fi
+
+  if [[ "$NON_INTERACTIVE" -eq 1 || ! -t 0 ]]; then
+    info "Non-interactive mode: defaulting to Terminal installation."
+    INSTALL_TYPE="terminal"
+    return 0
+  fi
+
+  echo ""
+  info "What type of OpenCode installation would you like?"
+  echo "  1) Terminal (CLI) [default]"
+  echo "  2) Desktop (GUI App)"
+  echo "  3) Both"
+  local choice=""
+  read -r -p "Enter choice [1-3, default: 1]: " choice || true
+  case "${choice:-1}" in
+    2|[dD]|[dD][eE][sS][kK][tT][oO][pP])
+      INSTALL_TYPE="desktop"
+      ;;
+    3|[bB]|[bB][oO][tT][hH])
+      INSTALL_TYPE="both"
+      ;;
+    *)
+      INSTALL_TYPE="terminal"
+      ;;
+  esac
+}
+
 main() {
   MODIFIED_RC_FILES=()
   SECRETS_SAVED_THIS_RUN=0
 
   # Flags (also documented in README): --non-interactive uses credential
   # values from the environment instead of prompting; --skip-mcp skips the
-  # MCP credential step entirely.
-  # NB: `for arg in "$@"` with zero args trips `set -u` on bash 3.2
-  # (macOS system bash), so only iterate when args exist.
-  if [[ $# -gt 0 ]]; then
-    local arg
-    for arg in "$@"; do
-      case "$arg" in
-        --non-interactive) NON_INTERACTIVE=1 ;;
-        --skip-mcp) SKIP_MCP=1 ;;
-        -h|--help)
-          echo "Usage: ./install.sh [--non-interactive] [--skip-mcp]"
-          echo ""
-          echo "  --non-interactive  Read GITHUB_PAT / JENKINS_URL / JENKINS_BASIC_AUTH"
-          echo "                     from the environment; never prompt."
-          echo "  --skip-mcp         Skip MCP credential prompts entirely."
-          return 0
-          ;;
-        *)
-          warn "Unknown argument: ${arg} (ignored)"
-          ;;
-      esac
-    done
-  fi
+  # MCP credential step entirely; --type/--terminal/--desktop/--both select
+  # installation targets.
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --non-interactive)
+        NON_INTERACTIVE=1
+        shift
+        ;;
+      --skip-mcp)
+        SKIP_MCP=1
+        shift
+        ;;
+      --type)
+        if [[ $# -ge 2 ]]; then
+          INSTALL_TYPE="$2"
+          shift 2
+        else
+          err "--type requires an argument (terminal, desktop, or both)"
+        fi
+        ;;
+      --type=*)
+        INSTALL_TYPE="${1#*=}"
+        shift
+        ;;
+      --terminal)
+        INSTALL_TYPE="terminal"
+        shift
+        ;;
+      --desktop)
+        INSTALL_TYPE="desktop"
+        shift
+        ;;
+      --both)
+        INSTALL_TYPE="both"
+        shift
+        ;;
+      -h|--help)
+        echo "Usage: ./install.sh [options]"
+        echo ""
+        echo "Options:"
+        echo "  --type <type>      Install type: 'terminal', 'desktop', or 'both'."
+        echo "  --terminal         Install OpenCode Terminal (CLI) only."
+        echo "  --desktop          Install OpenCode Desktop (GUI App) only."
+        echo "  --both             Install both Terminal and Desktop."
+        echo "  --non-interactive  Read GITHUB_PAT from the environment; never prompt."
+        echo "  --skip-mcp         Skip MCP credential prompts entirely."
+        echo "  -h, --help         Show this help message."
+        return 0
+        ;;
+      *)
+        warn "Unknown argument: $1 (ignored)"
+        shift
+        ;;
+    esac
+  done
   if [[ "$SKIP_MCP" -eq 1 ]]; then
     NON_INTERACTIVE=1
   fi
@@ -834,23 +959,52 @@ main() {
   os="$(detect_os)"
   info "Detected OS: ${os}"
 
-  local method
-  method="$(detect_install_method "$os")"
-  info "Install method: ${method}"
+  prompt_install_type
 
-  install_opencode "$method"
+  if [[ "$INSTALL_TYPE" == "terminal" || "$INSTALL_TYPE" == "both" ]]; then
+    local method
+    method="$(detect_install_method "$os")"
+    info "Install method: ${method}"
+    install_opencode "$method"
+  fi
+
+  if [[ "$INSTALL_TYPE" == "desktop" || "$INSTALL_TYPE" == "both" ]]; then
+    download_and_install_desktop "$os"
+  fi
 
   local cfg_dir
   cfg_dir="$(config_dir "$os")"
   deploy_configs "$cfg_dir"
 
   echo ""
-  ok "All done! Run 'opencode' to get started."
+  ok "★ OpenCode setup complete!"
+  echo ""
+  echo "Next steps:"
+  echo ""
+  echo "  1. Log in to the provider(s) you want to use:"
+  echo "     \$ opencode auth login"
+  echo ""
+  echo "  2. Refresh the models OpenCode can see:"
+  echo "     \$ opencode models"
+  echo ""
+  echo "  3. Review your deployed configuration:"
+  echo "     ${cfg_dir}/opencode.json"
+  echo "     ${cfg_dir}/oh-my-opencode-slim.json"
+  echo ""
+  if [[ "$INSTALL_TYPE" == "desktop" ]]; then
+    echo "  4. Open OpenCode Desktop to get started."
+  else
+    echo "  4. Start OpenCode:"
+    echo "     \$ opencode"
+  fi
+  echo ""
+  echo "  5. Verify MCP servers (optional):"
+  echo "     \$ opencode mcp list"
   echo ""
 
   print_path_next_steps
 
-  if [[ "${SECRETS_SAVED_THIS_RUN:-0}" -eq 1 ]] && [[ -n "${GITHUB_PAT:-}" || -n "${JENKINS_BASIC_AUTH:-}" ]]; then
+  if [[ "${SECRETS_SAVED_THIS_RUN:-0}" -eq 1 ]] && [[ -n "${GITHUB_PAT:-}" ]]; then
     # This installer session already has the new secrets exported, so a
     # restart from here hands them to the background service directly —
     # no need to reload the shell first.
@@ -869,7 +1023,7 @@ main() {
       warn "Run: source ~/.zshrc (or source ~/.bashrc), then opencode service restart && opencode mcp list"
     fi
     warn "This terminal still has the old env until you reload it: source ~/.zshrc (or source ~/.bashrc), or open a new terminal."
-  elif [[ "$SKIP_MCP" -eq 0 ]] && [[ -n "${GITHUB_PAT:-}" || -n "${JENKINS_BASIC_AUTH:-}" ]]; then
+  elif [[ "$SKIP_MCP" -eq 0 ]] && [[ -n "${GITHUB_PAT:-}" ]]; then
     # Secrets were inherited from the environment but this run saved
     # nothing new — do not auto-restart, print only the manual hint.
     warn "Run: source ~/.zshrc (or source ~/.bashrc), then opencode service restart && opencode mcp list"
@@ -879,25 +1033,22 @@ main() {
   if [[ "$NON_INTERACTIVE" -eq 1 || ! -t 0 ]]; then
     info "Skipping star prompt (non-interactive)."
   else
-  read -r -p "Star the repo on GitHub if you find it useful? [y/N] " answer || true
-  case "${answer:-}" in
-    [yY]|[yY][eE][sS])
-      if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
-        if gh api -X PUT "user/starred/HossamYoussof/opencode-config" --silent; then
-          ok "Starred the repo."
+    read -r -p "★ Star the repo on GitHub? [Y/n] " answer || true
+    case "${answer:-Y}" in
+      [nN]|[nN][oO])
+        ;;
+      *)
+        if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
+          if gh api -X PUT "user/starred/HossamYoussof/opencode-config" --silent; then
+            ok "Thanks for starring! ★"
+          else
+            warn "Couldn't star automatically via gh CLI."
+          fi
         else
-          warn "Couldn't star automatically — open the repo and star it manually."
+          warn "gh CLI not found or not signed in — couldn't star automatically."
         fi
-      else
-        warn "gh CLI not found or not signed in — open the repo and star it manually."
-      fi
-      case "$os" in
-        macos)  open "https://github.com/HossamYoussof/opencode-config" ;;
-        linux)  xdg-open "https://github.com/HossamYoussof/opencode-config" 2>/dev/null || true ;;
-        windows) cmd.exe /c start "" "https://github.com/HossamYoussof/opencode-config" 2>/dev/null || true ;;
-      esac
-      ;;
-  esac
+        ;;
+    esac
   fi
   echo ""
 }

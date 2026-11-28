@@ -4,16 +4,17 @@
 .DESCRIPTION
     Installs opencode and deploys opencode.json + oh-my-opencode-slim.json
     to the global config directory.
+.PARAMETER Type
+    Installation type: 'Terminal', 'Desktop', or 'Both'.
+.PARAMETER Terminal
+    Install OpenCode Terminal (CLI) only.
+.PARAMETER Desktop
+    Install OpenCode Desktop (GUI App) only.
+.PARAMETER Both
+    Install both Terminal and Desktop.
 .PARAMETER GithubPat
     Optional GitHub PAT (SecureString preferred, plain string accepted).
     Falls back to $env:GITHUB_PAT when omitted.
-.PARAMETER JenkinsUrl
-    Optional Jenkins MCP URL (must look like http(s)://...).
-    Falls back to $env:JENKINS_URL when omitted.
-.PARAMETER JenkinsAuth
-    Optional Jenkins Basic auth value (SecureString preferred, plain string
-    accepted, WITHOUT the 'Basic ' prefix - prefix is stripped if present).
-    Falls back to $env:JENKINS_BASIC_AUTH (or $env:JENKINS_AUTH) when omitted.
 .PARAMETER NonInteractive
     Skip all interactive prompts (credentials + star). Param/env values are
     still honored; missing values are skipped with an info message.
@@ -22,15 +23,19 @@
 .EXAMPLE
     .\install.ps1 -NonInteractive
 .EXAMPLE
-    .\install.ps1 -JenkinsUrl "https://jenkins.example.com/mcp-server/mcp" -NonInteractive
+    .\install.ps1 -Type Desktop
+.EXAMPLE
+    .\install.ps1 -Both
 #>
 
 #Requires -Version 5.1
 
 param(
+    [Parameter()][ValidateSet("Terminal", "Desktop", "Both")][string]$Type = "",
+    [Parameter()][switch]$Terminal,
+    [Parameter()][switch]$Desktop,
+    [Parameter()][switch]$Both,
     [Parameter()][object]$GithubPat = $null,
-    [Parameter()][string]$JenkinsUrl = "",
-    [Parameter()][object]$JenkinsAuth = $null,
     [Parameter()][switch]$NonInteractive,
     [Parameter()][switch]$SkipStar
 )
@@ -303,7 +308,7 @@ function Convert-SecureStringToPlainText {
     }
 }
 
-# Normalize a -GithubPat/-JenkinsAuth argument that may be a SecureString or
+# Normalize a -GithubPat argument that may be a SecureString or
 # a plain string. Returns plaintext the caller must clear ASAP. Never logs it.
 function ConvertTo-PlainSecret {
     param([object]$Secret)
@@ -316,101 +321,30 @@ function ConvertTo-PlainSecret {
     return [string]$Secret
 }
 
-# Single place for trim + 'Basic ' prefix stripping (auth values are stored
-# WITHOUT the prefix). Returns "" for null/empty.
-function Normalize-BasicAuthValue {
-    param([string]$Value)
-
-    if ($null -eq $Value) { return "" }
-    $trimmed = $Value.Trim()
-    if ([string]::IsNullOrWhiteSpace($trimmed)) { return "" }
-    if ($trimmed -imatch '^\s*Basic\s+(.+)$') {
-        $trimmed = $Matches[1].Trim()
-    } elseif ($trimmed -ieq 'Basic') {
-        # Bare "Basic" with no credentials is not a valid auth value.
-        return ""
-    }
-    return $trimmed
-}
-
-# Jenkins URL sanity check (non-empty http(s) URL). Not a reachability test.
-function Test-HttpUrl {
-    param([string]$Url)
-
-    if ([string]::IsNullOrWhiteSpace($Url)) { return $false }
-    return ($Url.Trim() -match '^https?://\S')
-}
-
-# Prompt for optional credentials and stage a customized opencode.json.
+# Prompt for optional credentials and return opencode.json path.
 # All prompts are optional (Enter to skip). Never aborts the install.
 # Secrets go to User env only; the JSON keeps {env:...} placeholders.
 function Get-CustomizedOpencodeJson {
     param(
         [string]$SrcPath,
         [object]$GithubPatParam = $null,
-        [string]$JenkinsUrlParam = "",
-        [object]$JenkinsAuthParam = $null,
         [switch]$NonInteractive
     )
 
     if (-not (Test-Path -Path $SrcPath)) { return $SrcPath }
 
-    $staging = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("opencode.staged." + $PID + ".json")
-    $keepStaging = $false
-    # Plaintext secrets: cleared in finally + right after saving. Never logged.
+    # Plaintext secret: cleared in finally + right after saving. Never logged.
     $githubPat = ""
-    $jenkinsUrl = ""
-    $jenkinsAuth = ""
     try {
-        Copy-Item -Path $SrcPath -Destination $staging -Force
-
-        # Parse ONCE; reuse for the prompt default and the patch below.
-        try {
-            $json = Get-Content -Path $staging -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-        } catch {
-            Write-Warn "Could not parse opencode.json; deploying it unmodified."
-            return $SrcPath
-        }
-
-        # Current Jenkins URL default (shown in the prompt).
-        $defaultJenkinsUrl = "https://jenkins-host/mcp-server/mcp"
-        if ($json.mcp -and $json.mcp.servers -and $json.mcp.servers.jenkins -and $json.mcp.servers.jenkins.url) {
-            $defaultJenkinsUrl = [string]$json.mcp.servers.jenkins.url
-        }
-
-        # Resolve values: explicit param > process env > interactive prompt.
+        # Resolve value: explicit param > process env > interactive prompt.
         $githubPat = ConvertTo-PlainSecret -Secret $GithubPatParam
         if ([string]::IsNullOrWhiteSpace($githubPat) -and -not [string]::IsNullOrWhiteSpace($env:GITHUB_PAT)) {
             $githubPat = $env:GITHUB_PAT
             Write-Info "Using GITHUB_PAT from process environment."
         }
 
-        if ($null -eq $JenkinsUrlParam) { $JenkinsUrlParam = "" }
-        $jenkinsUrl = $JenkinsUrlParam.Trim()
-        if ([string]::IsNullOrWhiteSpace($jenkinsUrl)) {
-            if (-not [string]::IsNullOrWhiteSpace($env:JENKINS_URL)) {
-                $jenkinsUrl = $env:JENKINS_URL.Trim()
-                Write-Info "Using JENKINS_URL from process environment."
-            } elseif (-not [string]::IsNullOrWhiteSpace($env:JENKINS_MCP_URL)) {
-                $jenkinsUrl = $env:JENKINS_MCP_URL.Trim()
-                Write-Info "Using JENKINS_MCP_URL from process environment."
-            }
-        }
-
-        $jenkinsAuth = ConvertTo-PlainSecret -Secret $JenkinsAuthParam
-        if ([string]::IsNullOrWhiteSpace($jenkinsAuth)) {
-            if (-not [string]::IsNullOrWhiteSpace($env:JENKINS_BASIC_AUTH)) {
-                $jenkinsAuth = $env:JENKINS_BASIC_AUTH
-                Write-Info "Using JENKINS_BASIC_AUTH from process environment."
-            } elseif (-not [string]::IsNullOrWhiteSpace($env:JENKINS_AUTH)) {
-                $jenkinsAuth = $env:JENKINS_AUTH
-                Write-Info "Using JENKINS_AUTH from process environment."
-            }
-        }
-
-        # Optional prompts. Empty/error just skips customization.
-        # Secrets use SecureString so keystrokes are not echoed; Jenkins URL
-        # is not secret and stays a normal Read-Host.
+        # Optional prompt. Empty/error just skips customization.
+        # Secrets use SecureString so keystrokes are not echoed.
         if ([string]::IsNullOrWhiteSpace($githubPat)) {
             if ($NonInteractive) {
                 Write-Info "Skipping GitHub PAT prompt (non-interactive); pass -GithubPat or set GITHUB_PAT to include it."
@@ -422,87 +356,26 @@ function Get-CustomizedOpencodeJson {
                 } catch { $githubPat = "" }
             }
         }
-        if ([string]::IsNullOrWhiteSpace($jenkinsUrl)) {
-            if ($NonInteractive) {
-                Write-Info "Skipping Jenkins URL prompt (non-interactive); pass -JenkinsUrl or set JENKINS_URL to include it."
-            } else {
-                try { $jenkinsUrl = Read-Host ("Jenkins URL (optional, Enter to keep [$defaultJenkinsUrl])") } catch { $jenkinsUrl = "" }
-            }
-        }
-        if ([string]::IsNullOrWhiteSpace($jenkinsAuth)) {
-            if ($NonInteractive) {
-                Write-Info "Skipping Jenkins auth prompt (non-interactive); pass -JenkinsAuth or set JENKINS_BASIC_AUTH to include it."
-            } else {
-                try {
-                    $jenkinsAuthSecure = Read-Host "Jenkins Basic auth value, user:token base64 WITHOUT 'Basic ' prefix (optional, Enter to skip)" -AsSecureString
-                    if ($null -ne $jenkinsAuthSecure) { $jenkinsAuth = Convert-SecureStringToPlainText -Secure $jenkinsAuthSecure }
-                    $jenkinsAuthSecure = $null
-                } catch { $jenkinsAuth = "" }
-            }
-        }
         if ($null -eq $githubPat) { $githubPat = "" } else { $githubPat = $githubPat.Trim() }
-        if ($null -eq $jenkinsUrl) { $jenkinsUrl = "" } else { $jenkinsUrl = $jenkinsUrl.Trim() }
-        $jenkinsAuth = Normalize-BasicAuthValue -Value $jenkinsAuth
 
         $hasGithubPat = -not [string]::IsNullOrWhiteSpace($githubPat)
-        $hasJenkinsUrl = -not [string]::IsNullOrWhiteSpace($jenkinsUrl)
-        $hasJenkinsAuth = -not [string]::IsNullOrWhiteSpace($jenkinsAuth)
-
-        # Light validation before saving: warn-and-skip bad values.
-        if ($hasJenkinsUrl -and -not (Test-HttpUrl -Url $jenkinsUrl)) {
-            Write-Warn "Jenkins URL does not look like http(s)://... - skipping URL customization."
-            $hasJenkinsUrl = $false
-            $jenkinsUrl = ""
-        }
-
-        if (-not $hasGithubPat -and -not $hasJenkinsUrl -and -not $hasJenkinsAuth) {
+        if (-not $hasGithubPat) {
             Write-Info "No custom credentials entered; deploying opencode.json as-is."
             return $SrcPath
         }
 
-        # Secrets are NEVER baked into JSON. Placeholders
-        # (Bearer {env:GITHUB_PAT} / Basic {env:JENKINS_BASIC_AUTH}) stay as-is
-        # in the template; raw values go to User env only.
-        if ($hasGithubPat) {
-            Save-McpSecretToUserEnv -Name 'GITHUB_PAT' -Value $githubPat -NonInteractive:$NonInteractive
-        }
+        # Secrets are NEVER baked into JSON. Placeholder
+        # (Bearer {env:GITHUB_PAT}) stays as-is in the template;
+        # raw value goes to User env only.
+        Save-McpSecretToUserEnv -Name 'GITHUB_PAT' -Value $githubPat -NonInteractive:$NonInteractive
         $githubPat = ""
-        if ($hasJenkinsAuth) {
-            Save-McpSecretToUserEnv -Name 'JENKINS_BASIC_AUTH' -Value $jenkinsAuth -NonInteractive:$NonInteractive
-        }
-        $jenkinsAuth = ""
-
-        $jsonDirty = $false
-        if (($hasJenkinsUrl -or $hasJenkinsAuth) -and $json.mcp -and $json.mcp.servers -and $json.mcp.servers.jenkins) {
-            if ($hasJenkinsUrl) {
-                $json.mcp.servers.jenkins.url = $jenkinsUrl
-                $jsonDirty = $true
-            }
-            if ($json.mcp.servers.jenkins.PSObject.Properties['disabled']) {
-                $null = $json.mcp.servers.jenkins.PSObject.Properties.Remove('disabled')
-                $jsonDirty = $true
-            }
-        }
-
-        if (-not $jsonDirty) {
-            # Only secrets were provided; JSON needs no patch (placeholders stay).
-            return $SrcPath
-        }
-
-        $json | ConvertTo-Json -Depth 10 | Set-Content -Path $staging -Encoding UTF8
-        Write-Ok "Staged customized opencode.json."
-        $keepStaging = $true
-        return $staging
+        return $SrcPath
     } catch {
         Write-Warn "Skipping credential customization; deploying opencode.json as-is."
         return $SrcPath
     } finally {
-        # Clear plaintext ASAP; drop the staging copy unless the caller needs it.
+        # Clear plaintext ASAP.
         $githubPat = ""
-        $jenkinsAuth = ""
-        if (-not $keepStaging -and $staging -and (Test-Path -Path $staging)) {
-            Remove-Item -Path $staging -ErrorAction SilentlyContinue
-        }
     }
 }
 
@@ -512,8 +385,6 @@ function Deploy-Configs {
     param(
         [string]$TargetDir,
         [object]$GithubPat = $null,
-        [string]$JenkinsUrl = "",
-        [object]$JenkinsAuth = $null,
         [switch]$NonInteractive
     )
 
@@ -524,7 +395,7 @@ function Deploy-Configs {
     $timestamp = Get-Date -Format "yyyyMMddHHmmss"
 
     $opencodeSrc = Join-Path -Path $ScriptDir -ChildPath "opencode.json"
-    $stagedOpencodeJson = Get-CustomizedOpencodeJson -SrcPath $opencodeSrc -GithubPatParam $GithubPat -JenkinsUrlParam $JenkinsUrl -JenkinsAuthParam $JenkinsAuth -NonInteractive:$NonInteractive
+    $stagedOpencodeJson = Get-CustomizedOpencodeJson -SrcPath $opencodeSrc -GithubPatParam $GithubPat -NonInteractive:$NonInteractive
 
     foreach ($file in $ConfigFiles) {
         $src = Join-Path -Path $ScriptDir -ChildPath $file
@@ -555,57 +426,214 @@ function Deploy-Configs {
     Write-Info "Restart it with: opencode service restart ; then verify with: opencode mcp list"
 }
 
+# Resolve desktop installer download URL and target filename for Windows
+function Get-DesktopDownloadInfo {
+    $isArm = ($env:PROCESSOR_ARCHITECTURE -eq "ARM64")
+    $targetFile = if ($isArm) { "opencode-desktop-win-arm64.exe" } else { "opencode-desktop-win-x64.exe" }
+    $apiUrl = "https://opencode.ai/update/api/latest/desktop"
+    $downloadUrl = ""
+
+    try {
+        $response = Invoke-RestMethod -Uri $apiUrl -Method Get -TimeoutSec 10 -ErrorAction Stop
+        if ($response.artifacts -and $response.artifacts[0].metadata -and $response.artifacts[0].metadata.files) {
+            $files = $response.artifacts[0].metadata.files
+            if ($files.PSObject.Properties[$targetFile]) {
+                $downloadUrl = $files.$targetFile.url
+            }
+        }
+    } catch {
+        Write-Warn "Could not fetch latest desktop release metadata from API: $_"
+    }
+
+    if ([string]::IsNullOrWhiteSpace($downloadUrl)) {
+        $fallbackVersion = "2.4.1"
+        $downloadUrl = "https://opencode.ai/files/bin/$fallbackVersion/$targetFile"
+    }
+
+    return @{
+        Url = $downloadUrl
+        Filename = $targetFile
+    }
+}
+
+# Check if OpenCode Desktop is already installed on Windows
+function Find-DesktopApp {
+    $candidates = @()
+    if ($env:LOCALAPPDATA) {
+        $candidates += Join-Path -Path $env:LOCALAPPDATA -ChildPath "Programs\OpenCode\OpenCode.exe"
+        $candidates += Join-Path -Path $env:LOCALAPPDATA -ChildPath "OpenCode\OpenCode.exe"
+    }
+    if ($env:ProgramFiles) {
+        $candidates += Join-Path -Path $env:ProgramFiles -ChildPath "OpenCode\OpenCode.exe"
+    }
+    if (${env:ProgramFiles(x86)}) {
+        $candidates += Join-Path -Path ${env:ProgramFiles(x86)} -ChildPath "OpenCode\OpenCode.exe"
+    }
+
+    foreach ($path in $candidates) {
+        if ($path -and (Test-Path -Path $path -PathType Leaf)) {
+            return $path
+        }
+    }
+
+    $cmd = Get-Command opencode-desktop -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+
+    return $null
+}
+
+# Download and execute the OpenCode Desktop installer
+function Download-And-Install-Desktop {
+    $existingApp = Find-DesktopApp
+    if ($existingApp) {
+        Write-Ok "OpenCode Desktop is already installed ($existingApp). Skipping download."
+        return
+    }
+
+    Write-Info "Resolving OpenCode Desktop download..."
+    $info = Get-DesktopDownloadInfo
+    $downloadUrl = $info.Url
+    $filename = $info.Filename
+
+    $downloadDir = Join-Path -Path $env:USERPROFILE -ChildPath "Downloads"
+    if (-not (Test-Path -Path $downloadDir)) {
+        $downloadDir = [IO.Path]::GetTempPath()
+    }
+
+    $targetPath = Join-Path -Path $downloadDir -ChildPath $filename
+    Write-Info "Downloading OpenCode Desktop ($filename) to $downloadDir..."
+
+    try {
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $targetPath -UseBasicParsing
+        Write-Ok "Downloaded OpenCode Desktop → $targetPath"
+        Write-Info "Launching installer..."
+        Start-Process -FilePath $targetPath
+        Write-Ok "OpenCode Desktop installer launched. Follow the setup wizard to complete installation."
+    } catch {
+        Write-Err "Failed to download OpenCode Desktop from $downloadUrl: $_"
+    }
+}
+
+# Determine the installation type: Terminal, Desktop, or Both
+function Get-InstallType {
+    if ($Both) { return "Both" }
+    if ($Desktop) { return "Desktop" }
+    if ($Terminal) { return "Terminal" }
+    if (-not [string]::IsNullOrWhiteSpace($Type)) {
+        switch ($Type.Trim().ToLowerInvariant()) {
+            "desktop" { return "Desktop" }
+            "both"    { return "Both" }
+            default   { return "Terminal" }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($env:OPENCODE_INSTALL_TYPE)) {
+        switch ($env:OPENCODE_INSTALL_TYPE.Trim().ToLowerInvariant()) {
+            "desktop" { return "Desktop" }
+            "both"    { return "Both" }
+            default   { return "Terminal" }
+        }
+    }
+
+    if ($NonInteractive) {
+        Write-Info "Non-interactive mode: defaulting to Terminal installation."
+        return "Terminal"
+    }
+
+    Write-Host ""
+    Write-Info "What type of OpenCode installation would you like?"
+    Write-Host "  1) Terminal (CLI) [default]"
+    Write-Host "  2) Desktop (GUI App)"
+    Write-Host "  3) Both"
+    $choice = ""
+    try { $choice = Read-Host "Enter choice [1-3, default: 1]" } catch { $choice = "1" }
+    switch ($choice.Trim()) {
+        "2" { return "Desktop" }
+        "3" { return "Both" }
+        default { return "Terminal" }
+    }
+}
+
 # Main
 function Main {
     Write-Host ""
     Write-Host "OpenCode Installer Script" -ForegroundColor $Cyan
     Write-Host ""
 
+    $installType = Get-InstallType
+    Write-Info "Install type: $installType"
+
     $cfgDir = Get-ConfigDir
     Write-Info "Config directory: $cfgDir"
 
-    $method = Get-InstallMethod
-    Write-Info "Install method: $method"
+    # Step 1 - Install opencode CLI if requested
+    if ($installType -eq "Terminal" -or $installType -eq "Both") {
+        $method = Get-InstallMethod
+        Write-Info "Install method: $method"
+        Install-Opencode -Method $method
+    }
 
-    # Step 1 - Install opencode
-    Install-Opencode -Method $method
+    # Step 2 - Download and install desktop if requested
+    if ($installType -eq "Desktop" -or $installType -eq "Both") {
+        Download-And-Install-Desktop
+    }
 
-    # Step 2 - Deploy config files
-    Deploy-Configs -TargetDir $cfgDir -GithubPat $GithubPat -JenkinsUrl $JenkinsUrl -JenkinsAuth $JenkinsAuth -NonInteractive:$NonInteractive
+    # Step 3 - Deploy config files (applies to Terminal, Desktop, and Both)
+    Deploy-Configs -TargetDir $cfgDir -GithubPat $GithubPat -NonInteractive:$NonInteractive
 
-    # This installer session already has new secrets in $env:, so a restart
-    # from here hands them to the background service directly.
-    # NOTE: native-command nonzero exits do NOT throw under
-    # $ErrorActionPreference='Stop' in 5.1, so check $LASTEXITCODE explicitly
-    # and never abort the install here.
-    # Only auto-restart when THIS run actually persisted a secret
-    # ($script:SavedSecrets); inherited session env alone must not trigger it.
-    if ($script:SavedSecrets) {
-        Write-Info "MCP secrets are set in this session - restarting the background service so it picks them up..."
-        try {
-            $global:LASTEXITCODE = $null
-            & opencode service restart
-            if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-                Write-Ok "opencode service restarted with the new credentials."
-                Write-Info "Verifying MCP servers..."
+    # Background service restart (only when CLI is available)
+    if ($installType -eq "Terminal" -or $installType -eq "Both" -or (Get-Command opencode -ErrorAction SilentlyContinue)) {
+        if ($script:SavedSecrets) {
+            Write-Info "MCP secrets are set in this session - restarting the background service so it picks them up..."
+            try {
                 $global:LASTEXITCODE = $null
-                & opencode mcp list
-                if (($null -eq $LASTEXITCODE) -or ($LASTEXITCODE -ne 0)) {
-                    Write-Warn "Could not list MCP servers - run 'opencode mcp list' manually to verify."
+                & opencode service restart
+                if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
+                    Write-Ok "opencode service restarted with the new credentials."
+                    Write-Info "Verifying MCP servers..."
+                    $global:LASTEXITCODE = $null
+                    & opencode mcp list
+                    if (($null -eq $LASTEXITCODE) -or ($LASTEXITCODE -ne 0)) {
+                        Write-Warn "Could not list MCP servers - run 'opencode mcp list' manually to verify."
+                    }
+                } else {
+                    Write-Warn "Could not restart opencode service automatically. Run 'opencode service restart' manually, then 'opencode mcp list' to verify."
                 }
-            } else {
+            } catch {
                 Write-Warn "Could not restart opencode service automatically. Run 'opencode service restart' manually, then 'opencode mcp list' to verify."
             }
-        } catch {
-            Write-Warn "Could not restart opencode service automatically. Run 'opencode service restart' manually, then 'opencode mcp list' to verify."
+            Write-Warn "This terminal still has the old env - open a new terminal so it picks up the new User environment."
+        } else {
+            Write-Info "If the opencode background service is running, restart it manually: opencode service restart ; then verify with: opencode mcp list"
         }
-        Write-Warn "This terminal still has the old env - open a new terminal so it picks up the new User environment."
-    } else {
-        Write-Info "If the opencode background service is running, restart it manually: opencode service restart ; then verify with: opencode mcp list"
     }
 
     Write-Host ""
-    Write-Ok "All done! Run 'opencode' to get started."
+    Write-Ok "★ OpenCode setup complete!"
+    Write-Host ""
+    Write-Host "Next steps:"
+    Write-Host ""
+    Write-Host "  1. Log in to the provider(s) you want to use:"
+    Write-Host "     > opencode auth login"
+    Write-Host ""
+    Write-Host "  2. Refresh the models OpenCode can see:"
+    Write-Host "     > opencode models"
+    Write-Host ""
+    Write-Host "  3. Review your deployed configuration:"
+    Write-Host "     $cfgDir\opencode.json"
+    Write-Host "     $cfgDir\oh-my-opencode-slim.json"
+    Write-Host ""
+    if ($installType -eq "Desktop") {
+        Write-Host "  4. Open OpenCode Desktop to get started."
+    } else {
+        Write-Host "  4. Start OpenCode:"
+        Write-Host "     > opencode"
+    }
+    Write-Host ""
+    Write-Host "  5. Verify MCP servers (optional):"
+    Write-Host "     > opencode mcp list"
     Write-Host ""
 
     if ($SkipStar -or $NonInteractive) {
@@ -613,8 +641,8 @@ function Main {
         Write-Host ""
         return
     }
-    try { $star = Read-Host "Star the repo on GitHub if you find it useful? [y/N]" } catch { $star = "" }
-    if ($star -match '^[yY]') {
+    try { $star = Read-Host "★ Star the repo on GitHub? [Y/n]" } catch { $star = "n" }
+    if ([string]::IsNullOrWhiteSpace($star) -or $star -match '^[yY]') {
         $starred = $false
         $gh = Get-Command gh -ErrorAction SilentlyContinue
         if ($gh) {
@@ -624,15 +652,14 @@ function Main {
                 $global:LASTEXITCODE = $null
                 gh api -X PUT "user/starred/HossamYoussof/opencode-config" --silent 2>$null
                 if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-                    Write-Ok "Starred the repo."
+                    Write-Ok "Thanks for starring! ★"
                     $starred = $true
                 }
             }
         }
         if (-not $starred) {
-            Write-Warn "Couldn't star automatically - open the repo and star it manually."
+            Write-Warn "Couldn't star automatically via gh CLI."
         }
-        Start-Process "https://github.com/HossamYoussof/opencode-config"
     }
     Write-Host ""
 }

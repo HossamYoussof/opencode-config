@@ -41,12 +41,9 @@ const DEFAULT_ROLES = 'scripts/refresh-opencode/opencode-model-roles.json';
 const ROLE_ORDER = [
   'orchestrator',
   'oracle',
-  'council',
-  'librarian',
   'explorer',
   'designer',
-  'fixer',
-  'observer'
+  'fixer'
 ];
 
 // ---------------------------------------------------------------------------
@@ -560,6 +557,32 @@ function pickTopN(models, scored, currentModels, keepMargin, n) {
   return topN;
 }
 
+/**
+ * If opencode/big-pickle is available and not already in the agent model list,
+ * set it as the fourth fallback model (index 3).
+ *
+ * @param {Array<string|object>} picked - Current picked models
+ * @param {boolean} isBigPickleAvailable - Whether opencode/big-pickle is available in candidates
+ * @param {string} [bigPickleId='big-pickle'] - Model ID for big-pickle
+ * @returns {Array<string|object>} Updated picked array
+ */
+function applyBigPickleFallback(picked, isBigPickleAvailable, bigPickleId = 'big-pickle') {
+  if (!isBigPickleAvailable || !Array.isArray(picked)) return picked;
+  const alreadyInList = picked.some(m => {
+    const id = typeof m === 'string' ? m : m?.id;
+    return stripModelPrefix(id)?.trim().toLowerCase() === 'big-pickle';
+  });
+  if (alreadyInList) return picked;
+
+  const result = [...picked];
+  if (result.length >= 3) {
+    result[3] = bigPickleId;
+  } else {
+    result.push(bigPickleId);
+  }
+  return result;
+}
+
 function loadConfig(path) {
   const full = resolve(ROOT, path);
   if (!existsSync(full)) exit(1, `Config not found: ${full}`);
@@ -715,6 +738,9 @@ Options:
   }
 
   const candidatesById = new Map(candidates.map((m) => [stripModelPrefix(m.id), m]));
+  const bigPickleCandidate = candidates.find(
+    (c) => stripModelPrefix(c.id)?.trim().toLowerCase() === 'big-pickle'
+  );
 
   // Pick top N per role with hysteresis (N from role config)
   const results = [];
@@ -754,6 +780,10 @@ Options:
       const missing = currentStripped.some((m, i) => m && !candidates.some(c => c.id === m));
       if (missing) forced = true;
       picked = pickTopN(candidates, scored, currentStripped, roleCfg.keepMargin || 0.15, n);
+    }
+
+    if (bigPickleCandidate) {
+      picked = applyBigPickleFallback(picked, true, bigPickleCandidate.id);
     }
 
     // Build per-model variant assignments for picked models.
@@ -819,6 +849,9 @@ Options:
   // Build new config (preserve everything else byte-for-byte)
   const newConfig = JSON.parse(configRaw); // preserves key order via parse/stringify
   for (const r of results) {
+    if (!newConfig.presets.opencode[r.role]) {
+      newConfig.presets.opencode[r.role] = { skills: [] };
+    }
     newConfig.presets.opencode[r.role].model = serializeModelArray(
       r.picked.map(p => typeof p === 'string' ? { id: p, variant: null } : p)
     );
@@ -828,6 +861,9 @@ Options:
       // Keep agent-level variant as fallback for models without per-model variant
       newConfig.presets.opencode[r.role].variant = r.variant;
     }
+  }
+  for (const role of ['librarian', 'council', 'observer']) {
+    delete newConfig.presets.opencode[role];
   }
 
   const newRaw = JSON.stringify(newConfig, null, 2); // NO trailing newline
@@ -875,6 +911,7 @@ export {
   parseModelArray,
   serializeModelArray,
   pickBestVariant,
+  applyBigPickleFallback,
   ROLE_VARIANT_PRIORITY,
   VARIANT_NEAREST,
   DEFAULT_REASONING_VARIANTS,
