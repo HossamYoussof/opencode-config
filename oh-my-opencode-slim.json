@@ -132,11 +132,11 @@
         "model": [
           "opencode/big-pickle",
           {
-            "id": "opencode/tidepool-alpha-free",
+            "id": "opencode/seaglass-alpha-free",
             "variant": "high"
           },
           {
-            "id": "opencode/beam-free",
+            "id": "opencode/tidepool-alpha-free",
             "variant": "high"
           }
         ],
@@ -161,7 +161,7 @@
             "id": "opencode/deepseek-v4.1-flash-free",
             "variant": "low"
           },
-          "opencode/mimo-v2.6-flash-free",
+          "opencode/nemotron-3.5-lightning-free",
           "opencode/big-pickle"
         ],
         "skills": [
@@ -354,15 +354,15 @@
       "fixer": {
         "model": [
           {
-            "id": "nvidia/nemotron-3-ultra-550b-a55b",
-            "variant": "thinking"
-          },
-          {
-            "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-            "variant": "thinking"
-          },
-          {
             "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "variant": "thinking"
+          },
+          {
+            "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "variant": "thinking"
+          },
+          {
+            "id": "nvidia/nemotron-3-ultra-550b-a55b",
             "variant": "thinking"
           }
         ],
@@ -387,11 +387,11 @@
             "variant": "high"
           },
           {
-            "id": "sovereigneg/nvidia-nemotron-3-super-120b-a12b",
+            "id": "sovereigneg/claude-opus-5.5",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/minimax-m3.1-flash",
+            "id": "sovereigneg/claude-opus-5",
             "variant": "high"
           }
         ],
