@@ -258,6 +258,77 @@
         "variant": "high",
         "skills": []
       }
+    },
+    "sovereigneg": {
+      "orchestrator": {
+        "model": [
+          {
+            "id": "sovereigneg/qwen4-max",
+            "variant": "high"
+          },
+          {
+            "id": "sovereigneg/nvidia-nemotron-3-super-120b-a12b",
+            "variant": "high"
+          },
+          {
+            "id": "sovereigneg/minimax-m3.1-flash",
+            "variant": "high"
+          }
+        ],
+        "variant": "high",
+        "skills": [
+          "*"
+        ]
+      },
+      "oracle": {
+        "model": [
+          {
+            "id": "sovereigneg/qwen4-max",
+            "variant": "high"
+          },
+          "sovereigneg/gemini-2.5-pro",
+          "sovereigneg/claude-opus-4.8"
+        ],
+        "skills": [
+          "simplify"
+        ]
+      },
+      "explorer": {
+        "model": [
+          "sovereigneg/qwen3.7-flash",
+          {
+            "id": "sovereigneg/deepseek-v4.1-flash-1017",
+            "variant": "low"
+          },
+          {
+            "id": "sovereigneg/deepseek-v4-flash-0731",
+            "variant": "low"
+          }
+        ],
+        "skills": []
+      },
+      "designer": {
+        "model": [
+          "sovereigneg/qwen3.7-flash",
+          "sovereigneg/ling-3.0-flash-vl",
+          "sovereigneg/qwen3.5-flash-02-23"
+        ],
+        "skills": []
+      },
+      "fixer": {
+        "model": [
+          "sovereigneg/qwen3.7-flash",
+          {
+            "id": "sovereigneg/deepseek-v4.1-flash-1017",
+            "variant": "high"
+          },
+          {
+            "id": "sovereigneg/deepseek-v4-flash-0731",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      }
     }
   }
 }

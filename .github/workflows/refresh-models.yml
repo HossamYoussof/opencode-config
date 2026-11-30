@@ -1,14 +1,14 @@
 name: Refresh Models
 
-# Re-picks the best-fit free models for every agent role in both the
-# `opencode` and `nvidia` presets of oh-my-opencode-slim.json, then opens an
+# Re-picks the best-fit models for every agent role in the `opencode`,
+# `nvidia`, and `sovereigneg` presets of oh-my-opencode-slim.json, then opens an
 # auto-merged PR. The model lineup rotates faster than a human can track, so
 # this runs weekly.
 #
-# Both pickers are fully deterministic — no API key, no LLM call. The opencode
-# picker scores models from https://models.dev/api.json against a per-role
-# weight profile; the NVIDIA picker scores models from the NVIDIA NIM catalog
-# at https://integrate.api.nvidia.com/v1/models.
+# All pickers are fully deterministic — no LLM call. The opencode picker scores
+# models from https://models.dev/api.json against a per-role weight profile;
+# the NVIDIA picker scores models from https://integrate.api.nvidia.com/v1/models;
+# the SovereignEG picker scores models from https://backend.sovereigneg.com/v1/models.
 
 on:
   schedule:
@@ -55,6 +55,9 @@ jobs:
       - name: Test the NVIDIA picker
         run: node --test scripts/refresh-nvidia/refresh-nvidia-models.test.mjs
 
+      - name: Test the SovereignEG picker
+        run: node --test scripts/refresh-sovereigneg/refresh-sovereigneg-models.test.mjs
+
       - name: Pick opencode models and write the report
         id: pick
         run: |
@@ -76,6 +79,18 @@ jobs:
           # Without it, the NVIDIA catalog fetch is unauthenticated and returns 401/403.
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 
+      - name: Pick SovereignEG models and write the report
+        id: pick-sovereigneg
+        continue-on-error: true
+        run: |
+          node scripts/refresh-sovereigneg/refresh-sovereigneg-models.mjs \
+            --config oh-my-opencode-slim.json \
+            --roles scripts/refresh-sovereigneg/sovereigneg-model-roles.json \
+            --report sovereigneg-report.md
+        env:
+          # Required secret: SOVEREIGNEG_API_KEY (set in repo settings -> Secrets and variables -> Actions).
+          SOVEREIGNEG_API_KEY: ${{ secrets.SOVEREIGNEG_API_KEY }}
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -84,6 +99,7 @@ jobs:
           path: |
             pr-body.md
             nvidia-report.md
+            sovereigneg-report.md
 
       - name: Combine reports for PR body
         if: inputs.dry_run != true
@@ -94,6 +110,10 @@ jobs:
             echo '## NVIDIA Model Refresh'
             echo ''
             cat nvidia-report.md 2>/dev/null || echo '*NVIDIA report unavailable — NVIDIA picker skipped or failed*'
+            echo ''
+            echo '## SovereignEG Model Refresh'
+            echo ''
+            cat sovereigneg-report.md 2>/dev/null || echo '*SovereignEG report unavailable — SovereignEG picker skipped or failed*'
           } > pr-body-combined.md
 
       - name: Open pull request
@@ -102,7 +122,9 @@ jobs:
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          add-paths: oh-my-opencode-slim.json
+          add-paths: |
+            oh-my-opencode-slim.json
+            opencode.json
           branch: chore/refresh-opencode-models
           commit-message: 'chore(preset): refresh opencode model assignments'
           title: 'chore(preset): refresh opencode model assignments'
