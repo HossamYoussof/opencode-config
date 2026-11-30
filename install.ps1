@@ -22,8 +22,6 @@
     Skip only the "star the repo" prompt.
 .PARAMETER SkipSkills
     Skip installing SDLC agent-skills.
-.PARAMETER SkipSkills
-    Skip installing SDLC agent-skills.
 .EXAMPLE
     .\install.ps1 -NonInteractive
 .EXAMPLE
@@ -433,6 +431,7 @@ function Deploy-Configs {
     Write-Info "Restart it with: opencode service restart ; then verify with: opencode mcp list"
 }
 
+# Install SDLC agent-skills into the global OpenCode skills directory
 function Install-AgentSkills {
     param(
         [string]$TargetDir,
@@ -493,133 +492,6 @@ function Install-AgentSkills {
             }
         } catch {
             Write-Warn "npx skills install failed: $_"
-        }
-    }
-
-    Write-Warn "Skipped agent-skills install (git/npx unavailable or offline). Install manually: npx skills add addyosmani/agent-skills"
-}
-
-# Install SDLC agent-skills into the global OpenCode skills directory
-function Install-AgentSkills {
-    param(
-        [string]$TargetDir,
-        [switch]$Skip
-    )
-
-    if ($Skip) {
-        Write-Info "Skipping agent-skills installation (-SkipSkills)."
-        return
-    }
-
-    $skillsDir = Join-Path -Path $TargetDir -ChildPath "skills"
-    $null = New-Item -ItemType Directory -Path $skillsDir -Force
-
-    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-    if ($gitCmd) {
-        $tmpDir = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("opencode-agent-skills-" + [System.Guid]::NewGuid().ToString("N"))
-        $repoDir = Join-Path -Path $tmpDir -ChildPath "agent-skills"
-        Write-Info "Installing SDLC agent-skills from $AgentSkillsRepo..."
-        try {
-            $global:LASTEXITCODE = $null
-            & git clone --depth 1 --quiet $AgentSkillsRepo $repoDir
-            if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-                $srcSkillsDir = Join-Path -Path $repoDir -ChildPath "skills"
-                $count = 0
-                if (Test-Path -Path $srcSkillsDir) {
-                    foreach ($dir in Get-ChildItem -Path $srcSkillsDir -Directory) {
-                        $dstSkill = Join-Path -Path $skillsDir -ChildPath $dir.Name
-                        if (Test-Path -Path $dstSkill) {
-                            Remove-Item -Path $dstSkill -Recurse -Force
-                        }
-                        Copy-Item -Path $dir.FullName -Destination $dstSkill -Recurse -Force
-                        $count++
-                    }
-                }
-                Write-Ok "Installed $count agent-skills to $skillsDir"
-            } else {
-                Write-Warn "Failed to clone $AgentSkillsRepo; skipping agent-skills installation."
-            }
-        } catch {
-            Write-Warn "Failed to install agent-skills: $_"
-        } finally {
-            if (Test-Path -Path $tmpDir) {
-                Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-            }
-        }
-        return
-    }
-
-    $npxCmd = Get-Command npx -ErrorAction SilentlyContinue
-    if ($npxCmd) {
-        Write-Info "git not found; installing agent-skills via npx..."
-        try {
-            $global:LASTEXITCODE = $null
-            & npx -y skills add addyosmani/agent-skills -g -y
-            if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-                Write-Ok "Installed agent-skills via npx."
-            } else {
-                Write-Warn "npx skills installation failed; install manually with: npx skills add addyosmani/agent-skills"
-            }
-        } catch {
-            Write-Warn "npx skills installation failed: $_"
-        }
-        return
-    }
-
-    Write-Warn "Neither git nor npx found; skipping agent-skills installation."
-}
-
-function Install-AgentSkills {
-    param(
-        [string]$TargetDir,
-        [switch]$Skip
-    )
-
-    if ($Skip) {
-        Write-Info "Skipping agent-skills installation (-SkipSkills)."
-        return
-    }
-
-    $skillsDir = Join-Path -Path $TargetDir -ChildPath "skills"
-    $null = New-Item -ItemType Directory -Path $skillsDir -Force
-
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        $tmpDir = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("agent-skills-" + [System.Guid]::NewGuid().ToString("N"))
-        Write-Info "Installing SDLC agent-skills from $AgentSkillsRepo..."
-        try {
-            $global:LASTEXITCODE = $null
-            & git clone --depth 1 $AgentSkillsRepo $tmpDir 2>$null
-            if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-                $srcSkillsRoot = Join-Path -Path $tmpDir -ChildPath "skills"
-                if (Test-Path -Path $srcSkillsRoot) {
-                    $count = 0
-                    foreach ($skillDir in (Get-ChildItem -Path $srcSkillsRoot -Directory)) {
-                        $dstSkill = Join-Path -Path $skillsDir -ChildPath $skillDir.Name
-                        if (Test-Path -Path $dstSkill) {
-                            Remove-Item -Path $dstSkill -Recurse -Force
-                        }
-                        Copy-Item -Path $skillDir.FullName -Destination $dstSkill -Recurse -Force
-                        $count++
-                    }
-                    Write-Ok "Installed $count SDLC skills to $skillsDir"
-                    return
-                }
-            }
-            Write-Warn "Could not clone $AgentSkillsRepo."
-        } finally {
-            if (Test-Path -Path $tmpDir) {
-                Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-            }
-        }
-    }
-
-    if (Get-Command npx -ErrorAction SilentlyContinue) {
-        Write-Info "Falling back to npx skills installer..."
-        $global:LASTEXITCODE = $null
-        & npx -y skills add addyosmani/agent-skills -g -y
-        if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -eq 0)) {
-            Write-Ok "Installed SDLC agent-skills via npx skills."
-            return
         }
     }
 
