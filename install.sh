@@ -9,7 +9,7 @@ set -euo pipefail
 # to the global config directory for the current OS.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG_FILES=("opencode.json" "oh-my-opencode-slim.json")
+CONFIG_FILES=("opencode.json" "oh-my-opencode-slim.json" "oh-my-opencode-slim/orchestrator_append.md")
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -838,6 +838,7 @@ deploy_configs() {
       effective_src="$staging"
     fi
 
+    mkdir -p "$(dirname "$dst")"
     cp "$effective_src" "$dst"
     ok "Deployed ${file} → ${dst}"
   done
@@ -1096,6 +1097,7 @@ main() {
   echo "  3. Review your deployed configuration:"
   echo "     ${cfg_dir}/opencode.json"
   echo "     ${cfg_dir}/oh-my-opencode-slim.json"
+  echo "     ${cfg_dir}/oh-my-opencode-slim/orchestrator_append.md"
   echo "     ${cfg_dir}/skills/"
   echo "     ${cfg_dir}/skills/"
   echo "     ${cfg_dir}/skills/"

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     OpenCode Installer for native Windows (PowerShell).
 .DESCRIPTION
@@ -48,7 +48,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = $PSScriptRoot
-$ConfigFiles = @("opencode.json", "oh-my-opencode-slim.json")
+$ConfigFiles = @("opencode.json", "oh-my-opencode-slim.json", "oh-my-opencode-slim/orchestrator_append.md")
 $AgentSkillsRepo = "https://github.com/addyosmani/agent-skills.git"
 
 # Tracks whether THIS run persisted any MCP secret to User env.
@@ -420,6 +420,7 @@ function Deploy-Configs {
             Write-Warn "Existing $file backed up to $backup"
         }
 
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force
         Copy-Item -Path $src -Destination $dst
         Write-Ok "Deployed $file to $dst"
     }
@@ -824,6 +825,7 @@ function Main {
     Write-Host "  3. Review your deployed configuration:"
     Write-Host "     $cfgDir\opencode.json"
     Write-Host "     $cfgDir\oh-my-opencode-slim.json"
+    Write-Host "     $cfgDir\oh-my-opencode-slim\orchestrator_append.md"
     Write-Host "     $cfgDir\skills\"
     Write-Host ""
     if ($installType -eq "Desktop") {
