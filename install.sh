@@ -25,6 +25,8 @@ err()   { printf "${RED}✘ %s${NC}\n" "$*" >&2; exit 1; }
 # ---- installer options (set via flags; see usage in main) ----
 NON_INTERACTIVE=0
 SKIP_MCP=0
+SKIP_SKILLS=0
+AGENT_SKILLS_REPO="https://github.com/addyosmani/agent-skills.git"
 INSTALL_TYPE="${OPENCODE_INSTALL_TYPE:-}"
 
 # Set to 1 when THIS run actually persists a new secret via
@@ -844,6 +846,99 @@ deploy_configs() {
   _STAGING_FILE=""
 }
 
+install_agent_skills() {
+  local cfg_dir="$1"
+  if [[ "$SKIP_SKILLS" -eq 1 ]]; then
+    info "Skipping agent-skills installation (--skip-skills)."
+    return 0
+  fi
+
+  local skills_dir="${cfg_dir}/skills"
+  mkdir -p "$skills_dir"
+
+  if command -v git &>/dev/null; then
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    info "Installing SDLC agent-skills from ${AGENT_SKILLS_REPO}..."
+    if git clone --depth 1 "$AGENT_SKILLS_REPO" "${tmp_dir}/agent-skills" >/dev/null 2>&1; then
+      local count=0
+      local skill_path
+      for skill_path in "${tmp_dir}/agent-skills/skills"/*; do
+        [[ -d "$skill_path" ]] || continue
+        local skill_name
+        skill_name="$(basename "$skill_path")"
+        rm -rf "${skills_dir:?}/${skill_name}"
+        cp -R "$skill_path" "${skills_dir}/${skill_name}"
+        count=$((count + 1))
+      done
+      rm -rf "$tmp_dir"
+      ok "Installed ${count} SDLC skills → ${skills_dir}"
+      return 0
+    fi
+    rm -rf "$tmp_dir"
+    warn "Could not clone ${AGENT_SKILLS_REPO}."
+  fi
+
+  if command -v npx &>/dev/null; then
+    info "Falling back to npx skills installer..."
+    if npx -y skills add addyosmani/agent-skills -g -y; then
+      ok "Installed SDLC agent-skills via npx skills."
+      return 0
+    fi
+  fi
+
+  warn "Skipped agent-skills install (git/npx unavailable or offline). Install manually: npx skills add addyosmani/agent-skills"
+}
+
+install_agent_skills() {
+  local cfg_dir="$1"
+
+  if [[ "$SKIP_SKILLS" -eq 1 ]]; then
+    info "Skipping agent-skills installation (--skip-skills)."
+    return 0
+  fi
+
+  local skills_dir="${cfg_dir}/skills"
+  mkdir -p "$skills_dir"
+
+  if command -v git &>/dev/null; then
+    local tmp_dir=""
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/opencode-agent-skills.XXXXXX")"
+    info "Installing SDLC agent-skills from ${AGENT_SKILLS_REPO}..."
+    if git clone --depth 1 --quiet "$AGENT_SKILLS_REPO" "${tmp_dir}/agent-skills"; then
+      local count=0
+      local skill_path
+      for skill_path in "${tmp_dir}/agent-skills/skills"/*; do
+        [[ -d "$skill_path" ]] || continue
+        local skill_name
+        skill_name="$(basename "$skill_path")"
+        rm -rf "${skills_dir:?}/${skill_name}"
+        cp -R "$skill_path" "${skills_dir}/${skill_name}"
+        count=$((count + 1))
+      done
+      rm -rf "$tmp_dir"
+      ok "Installed ${count} agent-skills → ${skills_dir}"
+      return 0
+    else
+      rm -rf "$tmp_dir"
+      warn "Failed to clone ${AGENT_SKILLS_REPO}; skipping agent-skills installation."
+      return 0
+    fi
+  elif command -v npx &>/dev/null; then
+    info "git not found; installing agent-skills via npx..."
+    if npx -y skills add addyosmani/agent-skills -g -y; then
+      ok "Installed agent-skills via npx."
+      return 0
+    else
+      warn "npx skills installation failed; install manually with: npx skills add addyosmani/agent-skills"
+      return 0
+    fi
+  else
+    warn "Neither git nor npx found; skipping agent-skills installation."
+    return 0
+  fi
+}
+
 prompt_install_type() {
   if [[ -n "$INSTALL_TYPE" ]]; then
     case "$(echo "$INSTALL_TYPE" | tr '[:upper:]' '[:lower:]')" in
@@ -902,6 +997,14 @@ main() {
         SKIP_MCP=1
         shift
         ;;
+      --skip-skills)
+        SKIP_SKILLS=1
+        shift
+        ;;
+      --skip-skills)
+        SKIP_SKILLS=1
+        shift
+        ;;
       --type)
         if [[ $# -ge 2 ]]; then
           INSTALL_TYPE="$2"
@@ -936,6 +1039,7 @@ main() {
         echo "  --both             Install both Terminal and Desktop."
         echo "  --non-interactive  Read GITHUB_PAT from the environment; never prompt."
         echo "  --skip-mcp         Skip MCP credential prompts entirely."
+        echo "  --skip-skills      Skip installing SDLC agent-skills."
         echo "  -h, --help         Show this help message."
         return 0
         ;;
@@ -975,6 +1079,8 @@ main() {
   local cfg_dir
   cfg_dir="$(config_dir "$os")"
   deploy_configs "$cfg_dir"
+  install_agent_skills "$cfg_dir"
+  install_agent_skills "$cfg_dir"
 
   echo ""
   ok "★ OpenCode setup complete!"
@@ -990,6 +1096,9 @@ main() {
   echo "  3. Review your deployed configuration:"
   echo "     ${cfg_dir}/opencode.json"
   echo "     ${cfg_dir}/oh-my-opencode-slim.json"
+  echo "     ${cfg_dir}/skills/"
+  echo "     ${cfg_dir}/skills/"
+  echo "     ${cfg_dir}/skills/"
   echo ""
   if [[ "$INSTALL_TYPE" == "desktop" ]]; then
     echo "  4. Open OpenCode Desktop to get started."

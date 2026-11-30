@@ -14,23 +14,47 @@
         "model": "openai/gpt-6.1-sol",
         "variant": "high",
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
         "model": "openai/gpt-6-luna",
         "variant": "low",
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": "openai/gpt-6-luna",
         "variant": "medium",
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": "openai/gpt-6.1-sol",
         "variant": "low",
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     },
     "opencode-go": {
@@ -45,22 +69,46 @@
         "model": "opencode-go/qwen3.8-max",
         "variant": "xhigh",
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
         "model": "opencode-go/deepseek-v4.1-flash",
         "variant": "high",
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": "opencode-go/kimi-k2.7-code",
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": "opencode-go/deepseek-v4.1-flash",
         "variant": "high",
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     },
     "opencode": {
@@ -93,7 +141,14 @@
           }
         ],
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
@@ -109,7 +164,10 @@
           "opencode/mimo-v2.6-flash-free",
           "opencode/big-pickle"
         ],
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": [
@@ -127,7 +185,12 @@
           },
           "opencode/big-pickle"
         ],
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": [
@@ -142,7 +205,16 @@
           "opencode/mimo-v2.6-flash-free",
           "opencode/big-pickle"
         ],
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     },
     "poe": {
@@ -157,23 +229,47 @@
         "model": "poe/anthropic/claude-opus-4.8",
         "variant": "max",
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
         "model": "poe/anthropic/claude-haiku-4.5",
         "variant": "low",
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": "poe/anthropic/claude-haiku-4.5",
         "variant": "medium",
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": "poe/anthropic/claude-sonnet-4.6",
         "variant": "high",
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     },
     "nvidia": {
@@ -214,7 +310,14 @@
         ],
         "variant": "max",
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
@@ -229,7 +332,10 @@
           },
           "poolside/laguna-xs-2.1"
         ],
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": [
@@ -238,7 +344,12 @@
             "variant": "thinking"
           }
         ],
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": [
@@ -256,7 +367,16 @@
           }
         ],
         "variant": "high",
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     },
     "sovereigneg": {
@@ -290,7 +410,14 @@
           "sovereigneg/claude-opus-4.8"
         ],
         "skills": [
-          "simplify"
+          "code-review-and-quality",
+          "code-simplification",
+          "security-and-hardening",
+          "performance-optimization",
+          "doubt-driven-development",
+          "api-and-interface-design",
+          "deprecation-and-migration",
+          "documentation-and-adrs"
         ]
       },
       "explorer": {
@@ -305,7 +432,10 @@
             "variant": "low"
           }
         ],
-        "skills": []
+        "skills": [
+          "context-engineering",
+          "source-driven-development"
+        ]
       },
       "designer": {
         "model": [
@@ -313,7 +443,12 @@
           "sovereigneg/ling-3.0-flash-vl",
           "sovereigneg/qwen3.5-flash-02-23"
         ],
-        "skills": []
+        "skills": [
+          "frontend-ui-engineering",
+          "accessibility-engineering",
+          "api-and-interface-design",
+          "source-driven-development"
+        ]
       },
       "fixer": {
         "model": [
@@ -327,7 +462,16 @@
             "variant": "high"
           }
         ],
-        "skills": []
+        "skills": [
+          "incremental-implementation",
+          "test-driven-development",
+          "debugging-and-error-recovery",
+          "api-and-interface-design",
+          "browser-testing-with-devtools",
+          "observability-and-instrumentation",
+          "git-workflow-and-versioning",
+          "ci-cd-and-automation"
+        ]
       }
     }
   }
