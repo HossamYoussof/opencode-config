@@ -1120,7 +1120,7 @@
           "name": "NVIDIA Nemotron 3 Ultra 550B A55B NVFP4",
           "limit": {
             "context": 262144,
-            "output": 16384
+            "output": 235929
           },
           "reasoning": true
         },
