@@ -29,6 +29,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..', '..');
@@ -81,15 +82,15 @@ const VARIANT_NEAREST = {
   thinking: ['thinking', 'high', 'max', 'xhigh', 'medium', 'low'],
 };
 
-/** Strip provider prefix (opencode/, nvidia/) for model-id comparisons.
+/** Strip provider prefix (nvidia/) for model-id comparisons.
  * Does NOT strip poolside/ or meta/ org prefixes — those are part of the id.
  */
 function stripModelPrefix(id) {
   if (id == null) return id;
   const s = String(id);
   if (s.startsWith('nvidia/nvidia/')) return s.slice('nvidia/nvidia/'.length);
-  if (s.startsWith('opencode/')) return s.slice('opencode/'.length);
   if (s.startsWith('nvidia/')) return s.slice('nvidia/'.length);
+  if (s.startsWith('opencode/')) return s.slice('opencode/'.length);
   return s;
 }
 
@@ -100,18 +101,30 @@ function stripModelPrefix(id) {
 function ensureNvidiaPrefix(id) {
   if (id == null) return id;
   const s = String(id);
-  if (s.includes('/')) return s;
+  if (s.startsWith('nvidia/nvidia/')) return s;
+  if (s.startsWith('nvidia/')) return s;
+  if (s.startsWith('poolside/') || s.startsWith('meta/')) return s;
   return `nvidia/nvidia/${s}`;
 }
 
 /** Serialize parsed model array back to config format.
- * Adds nvidia/ prefix only to bare ids (no existing / provider segment).
+ * Adds nvidia/nvidia/ prefix only to bare ids (no existing / provider segment).
  * poolside/ and meta/ ids keep their existing prefix.
  */
 function serializeModelArray(parsedModels) {
   return parsedModels.map(({ id, variant }) => {
     const stripped = stripModelPrefix(id);
-    const prefixed = stripped.includes('/') ? stripped : `nvidia/nvidia/${stripped}`;
+    // Strip any leading nvidia/ first
+    let base = stripped;
+    if (base.startsWith('nvidia/')) base = base.slice('nvidia/'.length);
+    // If already has an org prefix (poolside/, meta/), add nvidia/ before it
+    if (base.includes('/')) {
+      const prefixed = `nvidia/${base}`;
+      if (variant) return { id: prefixed, variant };
+      return prefixed;
+    }
+    // Bare model name gets nvidia/nvidia/ double prefix
+    const prefixed = `nvidia/nvidia/${stripped}`;
     if (variant) return { id: prefixed, variant };
     return prefixed;
   });
@@ -270,64 +283,77 @@ function resolveVariant({ role, currentVariant, pickedIds, candidatesById }) {
 // NVIDIA NIM model fetching
 // ---------------------------------------------------------------------------
 
-/** Fetch the NVIDIA NIM model catalog via direct HTTP. */
+const OPENCODE_CATALOG_URL = 'https://models.opencode.ai/catalog.json';
+
+/** Load all NVIDIA models from opencode catalog.json (only from nvidia provider). */
 async function fetchNvidiaModels() {
-  const apiKey = process.env.NVIDIA_API_KEY;
-  const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
-  const res = await fetch(`${NVIDIA_API_BASE}/models`, { headers });
-  if (!res.ok) throw new Error(`NVIDIA NIM API HTTP ${res.status}: ${res.statusText}`);
-  const data = await res.json();
-  const raw = Array.isArray(data) ? data : (data?.data ?? []);
+  const res = await fetch(OPENCODE_CATALOG_URL);
+  if (!res.ok) throw new Error(`Failed to fetch opencode catalog: HTTP ${res.status}`);
+  const catalog = await res.json();
+
   const models = {};
-  for (const m of raw) {
-    if (m && typeof m === 'object' && typeof m.id === 'string') {
-      models[m.id] = m;
+  const provider = catalog.providers?.nvidia;
+  if (provider?.models) {
+    for (const [modelId, meta] of Object.entries(provider.models)) {
+      let qualifiedId = `nvidia/${modelId}`;
+      models[qualifiedId] = { id: qualifiedId, ...meta, provider: 'nvidia' };
     }
   }
+
+  log(`Found ${Object.keys(models).length} NVIDIA models in opencode catalog (nvidia provider only)`);
   return models;
 }
 
-/** Enrich NVIDIA catalog models with scoring metadata.
- * NVIDIA catalog returns minimal metadata (id, created, owned_by), so context,
- * reasoning, attachment, and variants come from NVIDIA_MODEL_METADATA
- * (hardcoded from live testing) or live run testing.
- * Models with no usable metadata (context 0 and no signals) are excluded.
- */
+/** Enrich NVIDIA API models with scoring metadata. */
 function normalizeModels(rawModels) {
   const models = [];
   for (const [id, m] of Object.entries(rawModels)) {
     const stripped = stripModelPrefix(id);
-    const meta = NVIDIA_MODEL_METADATA[stripped] ?? {};
-    const context = meta.context ?? 0;
-    const output = meta.output ?? 0;
-    const variants = meta.variants ?? [];
+    // NVIDIA API format: context_length, max_output_tokens, owned_by, created (unix timestamp)
+    // opencode catalog format: limit.context, limit.output, provider, release_date
+    const context = m.limit?.context ?? m.context_length ?? m.max_context_length ?? 0;
+    const output = m.limit?.output ?? m.max_output_tokens ?? m.max_tokens ?? m.output ?? 0;
+    const reasoning = Array.isArray(m.reasoning_options) && m.reasoning_options.length > 0;
+    const attachment = m.attachment === true || (Array.isArray(m.modalities?.input) && m.modalities.input.includes('image'));
+    // Variants from reasoning_options (opencode catalog) or infer from model name
+    const variants = inferVariantsFromReasoningOptions(m.reasoning_options);
+    // If no reasoning_options but model has "thinking" in name or is known reasoning model
+    if (variants.length === 0 && (m.id?.toLowerCase().includes('thinking') || m.id?.toLowerCase().includes('reasoning') || reasoning)) {
+      // Don't auto-add 'thinking' - let variant resolution handle it
+    }
+
     // Require at least some usable signal so unknown models don't win ties alphabetically.
-    if (context <= 0 && !meta.reasoning && !meta.attachment && variants.length === 0) continue;
+    if (context <= 0 && !reasoning && !attachment && variants.length === 0) continue;
+
     models.push({
+      ...m,
       id: stripped,
       rawId: id,
-      ...m,
       limit: { context, output },
-      reasoning: meta.reasoning ?? false,
-      attachment: meta.attachment ?? false,
+      reasoning,
+      attachment,
       variants,
-      created: m.created ?? 0,
-      owned_by: m.owned_by ?? ''
+      created: m.created ?? m.release_date ?? 0,
+      owned_by: m.owned_by ?? m.provider ?? ''
     });
   }
   return models;
 }
 
-const NVIDIA_MODEL_METADATA = {
-  'poolside/laguna-xs-2.1': { context: 131072, output: 4096, reasoning: false, attachment: false, variants: [] },
-  'meta/llama-guard-4-12b': { context: 131072, output: 4096, reasoning: false, attachment: false, variants: [] },
-  'meta/muse-glimmer-30b': { context: 131072, output: 4096, reasoning: false, attachment: false, variants: [] },
-  'nemotron-3.5-lightning-30b-a3b': { context: 131072, output: 4096, reasoning: true, attachment: false, variants: ['thinking'] },
-  'nemotron-3.5-super-vl-120b-a12b': { context: 131072, output: 4096, reasoning: true, attachment: true, variants: ['thinking'] },
-  'nemotron-3-nano-omni-30b-a3b-reasoning': { context: 131072, output: 4096, reasoning: true, attachment: false, variants: ['thinking'] },
-  'nemotron-3-ultra-550b-a55b': { context: 131072, output: 4096, reasoning: true, attachment: false, variants: ['thinking'] },
-  'llama-3.1-nemotron-safety-guard-8b-v3': { context: 131072, output: 4096, reasoning: false, attachment: false, variants: [] }
-};
+/** Infer variants from reasoning_options array in catalog. */
+function inferVariantsFromReasoningOptions(reasoningOptions) {
+  if (!Array.isArray(reasoningOptions) || reasoningOptions.length === 0) return [];
+  const variants = new Set();
+  for (const opt of reasoningOptions) {
+    if (opt.type === 'effort' && Array.isArray(opt.values)) {
+      for (const v of opt.values) {
+        const norm = normalizeVariant(v);
+        if (norm) variants.add(norm);
+      }
+    }
+  }
+  return [...variants];
+}
 
 function log10(x) { return Math.log10(Math.max(1, x)); }
 function normalizeContext(ctx, max) { return Math.min(1, log10(ctx) / max); }
@@ -381,8 +407,8 @@ function lowCostScore(model) {
 
 function scoreModel(model, roleConfig, global) {
   const { reasoningWeight, attachmentWeight, contextWeight, outputWeight,
-          recencyWeight, keywordWeight, classHintWeight, lowCostWeight, keywords, classHints,
-          requireAttachment } = roleConfig;
+    recencyWeight, keywordWeight, classHintWeight, lowCostWeight, keywords, classHints,
+    requireAttachment } = roleConfig;
 
   if (requireAttachment && !model.attachment) return -Infinity;
 
@@ -521,7 +547,7 @@ function exit(code, msg) { if (msg) error(msg); process.exit(code); }
 
 function parseArgs() {
   const args = process.argv.slice(2);
-  const opts = { config: DEFAULT_CONFIG, roles: DEFAULT_ROLES, report: null, dryRun: false, check: false, testLive: false, help: false };
+  const opts = { config: DEFAULT_CONFIG, roles: DEFAULT_ROLES, report: null, dryRun: false, check: false, testLive: true, help: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--help' || a === '-h') opts.help = true;
@@ -530,7 +556,7 @@ function parseArgs() {
     else if (a === '--report') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.report = args[++i]; }
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--check') opts.check = true;
-    else if (a === '--test-live') opts.testLive = true;
+    else if (a === '--no-live-test') opts.testLive = false;
     else exit(1, `Unknown option: ${a}`);
   }
   return opts;
@@ -555,7 +581,6 @@ Options:
   --report <path>     Write markdown report to file
   --dry-run           Do not write config; print what would change (models AND variants)
   --check             Exit 1 if changes would be made (models OR variants), 0 if no changes
-  --test-live         Test each candidate model with a live chat completion before selecting
   --help              Show this help
 `);
     process.exit(0);
@@ -567,41 +592,30 @@ Options:
   if (!config.presets?.nvidia) exit(2, 'Missing presets.nvidia in config');
   const preset = config.presets.nvidia;
 
-  // Fetch and filter NVIDIA models
+  // Fetch and filter NVIDIA models from opencode catalog
   let rawModels;
   try {
     rawModels = await fetchNvidiaModels();
   } catch (e) {
-    exit(3, `Failed to fetch NVIDIA NIM models: ${e.message}`);
+    exit(3, `Failed to load NVIDIA models from opencode catalog: ${e.message}`);
   }
-  if (!rawModels) exit(3, 'Failed to fetch NVIDIA NIM models: no data returned');
+  if (!rawModels || Object.keys(rawModels).length === 0) exit(3, 'No NVIDIA models found in opencode catalog');
   const candidates = normalizeModels(rawModels);
-  // Without --test-live, restrict to models with known metadata (tested/working).
-  // Unknown models score 0 on all signals and can win ties alphabetically.
-  const eligibleCandidates = opts.testLive
-    ? candidates
-    : candidates.filter(m => m.reasoning || m.attachment || m.variants.length > 0 || m.limit.context > 0);
+  // Filter to models with usable metadata
+  const eligibleCandidates = candidates.filter(m => m.reasoning || m.attachment || m.variants.length > 0 || m.limit.context > 0);
   if (eligibleCandidates.length === 0) exit(4, 'No eligible NVIDIA models after filtering');
 
   log(`Fetched ${Object.keys(rawModels).length} NVIDIA models; ${eligibleCandidates.length} eligible`);
 
-  // Optionally test each candidate with a live chat completion
+  // Test each candidate with opencode CLI
   const workingIds = new Set();
-  if (opts.testLive) {
-    const apiKey = process.env.NVIDIA_API_KEY;
-    if (!apiKey) {
-      warn('NVIDIA_API_KEY not set; skipping live testing, using all eligible candidates');
-      eligibleCandidates.forEach(m => workingIds.add(m.id));
-    } else {
-      for (const m of eligibleCandidates) {
-        const ok = await testNvidiaModel(ensureNvidiaPrefix(m.rawId ?? m.id), apiKey);
-        if (ok) workingIds.add(m.id);
-      }
-      log(`Live-tested ${eligibleCandidates.length} candidates; ${workingIds.size} working`);
-    }
-  } else {
-    eligibleCandidates.forEach(m => workingIds.add(m.id));
+  for (const m of eligibleCandidates) {
+    // Use the full qualified model ID as-is for opencode CLI
+    const ok = await testModelWithOpenCode(m.rawId);
+    if (ok) workingIds.add(m.id);
+    else log(`  Filtered out (no response): ${m.id}`);
   }
+  log(`Live-tested ${eligibleCandidates.length} candidates; ${workingIds.size} working`);
 
   const workingCandidates = eligibleCandidates.filter(m => workingIds.has(m.id));
   if (workingCandidates.length === 0) exit(5, 'No working NVIDIA models after live testing');
@@ -759,27 +773,21 @@ Options:
   }
 }
 
-/** Test a single NVIDIA model with a live chat completion. */
-async function testNvidiaModel(modelId, apiKey) {
-  try {
-    const res = await fetch(`${NVIDIA_API_BASE}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: modelId,
-        messages: [{ role: 'user', content: 'ping' }],
-        max_tokens: 5,
-        stream: false
-      }),
-      signal: AbortSignal.timeout(15000)
+/** Test a model using opencode CLI. */
+async function testModelWithOpenCode(modelId) {
+  return new Promise((resolve) => {
+    const child = spawn('opencode', ['run', '--model', modelId, 'Reply with a short greeting.'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30000
     });
-    return res.ok;
-  } catch {
-    return false;
-  }
+    let stdout = '', stderr = '';
+    child.stdout.on('data', d => stdout += d);
+    child.stderr.on('data', d => stderr += d);
+    child.on('close', (code) => {
+      resolve(code === 0 && stdout.trim().length > 0);
+    });
+    child.on('error', () => resolve(false));
+  });
 }
 
 const invokedAsScript =
@@ -812,5 +820,5 @@ export {
   normalizeModels,
   monthsSince,
   fetchNvidiaModels,
-  testNvidiaModel,
+  testModelWithOpenCode,
 };
