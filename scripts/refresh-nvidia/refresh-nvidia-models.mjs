@@ -87,20 +87,21 @@ const VARIANT_NEAREST = {
 function stripModelPrefix(id) {
   if (id == null) return id;
   const s = String(id);
-  if (s.startsWith('nvidia/nvidia/')) return s.slice('nvidia/'.length);
+  if (s.startsWith('nvidia/nvidia/')) return s.slice('nvidia/nvidia/'.length);
   if (s.startsWith('opencode/')) return s.slice('opencode/'.length);
   if (s.startsWith('nvidia/')) return s.slice('nvidia/'.length);
   return s;
 }
 
-/** Ensure an `nvidia/` provider prefix on bare nemotron IDs.
+/** Ensure a `nvidia/nvidia/` provider prefix on bare nemotron IDs.
+ * Matches serializeModelArray output format.
  * poolside/ and meta/ ids already contain a `/` org segment and are left alone.
  */
 function ensureNvidiaPrefix(id) {
   if (id == null) return id;
   const s = String(id);
   if (s.includes('/')) return s;
-  return `nvidia/${s}`;
+  return `nvidia/nvidia/${s}`;
 }
 
 /** Serialize parsed model array back to config format.
@@ -110,7 +111,7 @@ function ensureNvidiaPrefix(id) {
 function serializeModelArray(parsedModels) {
   return parsedModels.map(({ id, variant }) => {
     const stripped = stripModelPrefix(id);
-    const prefixed = stripped.includes('/') ? stripped : `nvidia/${stripped}`;
+    const prefixed = stripped.includes('/') ? stripped : `nvidia/nvidia/${stripped}`;
     if (variant) return { id: prefixed, variant };
     return prefixed;
   });

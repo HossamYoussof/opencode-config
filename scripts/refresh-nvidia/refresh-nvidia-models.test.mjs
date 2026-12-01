@@ -185,14 +185,14 @@ describe('prefix handling', () => {
   test('stripModelPrefix strips nvidia/ prefix', () => {
     assert.equal(stripModelPrefix('nvidia/nemotron-3.5-super-vl-120b-a12b'), 'nemotron-3.5-super-vl-120b-a12b');
     assert.equal(stripModelPrefix('nemotron-3.5-super-vl-120b-a12b'), 'nemotron-3.5-super-vl-120b-a12b');
-    assert.equal(stripModelPrefix('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b'), 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    assert.equal(stripModelPrefix('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b'), 'nemotron-3.5-super-vl-120b-a12b');
     assert.equal(stripModelPrefix('opencode/foo'), 'foo');
     assert.equal(stripModelPrefix(null), null);
     assert.equal(stripModelPrefix(undefined), undefined);
   });
 
-  test('ensureNvidiaPrefix adds nvidia/ to bare ids', () => {
-    assert.equal(ensureNvidiaPrefix('nemotron-3.5-super-vl-120b-a12b'), 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+  test('ensureNvidiaPrefix adds nvidia/nvidia/ to bare ids', () => {
+    assert.equal(ensureNvidiaPrefix('nemotron-3.5-super-vl-120b-a12b'), 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b');
     assert.equal(ensureNvidiaPrefix('poolside/laguna-xs-2.1'), 'poolside/laguna-xs-2.1');
     assert.equal(ensureNvidiaPrefix('meta/llama-guard-4-12b'), 'meta/llama-guard-4-12b');
     assert.equal(ensureNvidiaPrefix('nvidia/nemotron-3.5-lightning-30b-a3b'), 'nvidia/nemotron-3.5-lightning-30b-a3b');
@@ -400,17 +400,17 @@ describe('model array parsing and serialization', () => {
       { id: 'nemotron-3.5-lightning-30b-a3b', variant: 'thinking' }
     ]);
     assert.deepEqual(result, [
-      'nvidia/nemotron-3.5-super-vl-120b-a12b',
+      'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b',
       'poolside/laguna-xs-2.1',
-      { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', variant: 'thinking' }
+      { id: 'nvidia/nvidia/nemotron-3.5-lightning-30b-a3b', variant: 'thinking' }
     ]);
   });
 
-  test('serializeModelArray keeps existing nvidia/ prefix', () => {
+  test('serializeModelArray upgrades single nvidia/ prefix to nvidia/nvidia/', () => {
     const result = serializeModelArray([
       { id: 'nvidia/nemotron-3.5-super-vl-120b-a12b', variant: null }
     ]);
-    assert.deepEqual(result, ['nvidia/nemotron-3.5-super-vl-120b-a12b']);
+    assert.deepEqual(result, ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b']);
   });
 });
 

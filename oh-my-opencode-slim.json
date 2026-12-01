@@ -276,19 +276,18 @@
       "orchestrator": {
         "model": [
           {
-            "id": "nvidia/nemotron-3-ultra-550b-a55b",
+            "id": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "id": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             "variant": "thinking"
           }
         ],
-        "variant": "high",
         "skills": [
           "*"
         ]
@@ -296,19 +295,18 @@
       "oracle": {
         "model": [
           {
-            "id": "nvidia/nemotron-3-ultra-550b-a55b",
+            "id": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "id": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             "variant": "thinking"
           }
         ],
-        "variant": "max",
         "skills": [
           "code-review-and-quality",
           "code-simplification",
@@ -323,11 +321,11 @@
       "explorer": {
         "model": [
           {
-            "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "id": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "id": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
             "variant": "thinking"
           },
           "poolside/laguna-xs-2.1"
@@ -340,7 +338,7 @@
       "designer": {
         "model": [
           {
-            "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
             "variant": "thinking"
           }
         ],
@@ -354,19 +352,18 @@
       "fixer": {
         "model": [
           {
-            "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "id": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "id": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
             "variant": "thinking"
           },
           {
-            "id": "nvidia/nemotron-3-ultra-550b-a55b",
+            "id": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
             "variant": "thinking"
           }
         ],
-        "variant": "high",
         "skills": [
           "incremental-implementation",
           "test-driven-development",
@@ -395,7 +392,6 @@
             "variant": "high"
           }
         ],
-        "variant": "high",
         "skills": [
           "*"
         ]
