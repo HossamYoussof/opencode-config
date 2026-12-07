@@ -115,14 +115,14 @@
       "orchestrator": {
         "model": [
           {
-            "id": "opencode/beam-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "high"
           },
+          "opencode/big-pickle",
           {
             "id": "opencode/nemotron-3.5-super-vl-free",
             "variant": "high"
-          },
-          "opencode/big-pickle"
+          }
         ],
         "skills": [
           "*"
@@ -132,12 +132,12 @@
         "model": [
           "opencode/big-pickle",
           {
-            "id": "opencode/seaglass-alpha-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "high"
           },
           {
-            "id": "opencode/tidepool-alpha-free",
-            "variant": "high"
+            "id": "opencode/tinsel-alpha-free",
+            "variant": "max"
           }
         ],
         "skills": [
@@ -176,12 +176,12 @@
             "variant": "high"
           },
           {
-            "id": "opencode/deepseek-v4.1-flash-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "low"
           },
           {
-            "id": "opencode/nemotron-3.5-super-vl-free",
-            "variant": "medium"
+            "id": "opencode/tinsel-alpha-free",
+            "variant": "max"
           },
           "opencode/big-pickle"
         ],
@@ -202,7 +202,7 @@
             "id": "opencode/deepseek-v4.1-flash-free",
             "variant": "high"
           },
-          "opencode/mimo-v2.6-flash-free",
+          "opencode/nemotron-3.5-lightning-free",
           "opencode/big-pickle"
         ],
         "skills": [
@@ -371,11 +371,11 @@
             "variant": "high"
           },
           {
-            "id": "sovereigneg/claude-opus-5.5",
+            "id": "sovereigneg/mistral-large-4-0",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/claude-opus-5",
+            "id": "sovereigneg/claude-opus-5.5",
             "variant": "high"
           }
         ],
@@ -390,7 +390,10 @@
             "variant": "high"
           },
           "sovereigneg/gemini-2.5-pro",
-          "sovereigneg/claude-opus-4.8"
+          {
+            "id": "sovereigneg/mistral-large-4-0",
+            "variant": "high"
+          }
         ],
         "skills": [
           "code-review-and-quality",
@@ -407,11 +410,11 @@
         "model": [
           "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/deepseek-v4.1-flash-1017",
+            "id": "sovereigneg/inkling-2-mini",
             "variant": "low"
           },
           {
-            "id": "sovereigneg/deepseek-v4-flash-0731",
+            "id": "sovereigneg/glm-5.3-flash-tee",
             "variant": "low"
           }
         ],
@@ -423,8 +426,14 @@
       "designer": {
         "model": [
           "sovereigneg/qwen3.7-flash",
-          "sovereigneg/ling-3.0-flash-vl",
-          "sovereigneg/qwen3.5-flash-02-23"
+          {
+            "id": "sovereigneg/glm-5.3-flash-tee",
+            "variant": "medium"
+          },
+          {
+            "id": "sovereigneg/inkling-2-mini",
+            "variant": "medium"
+          }
         ],
         "skills": [
           "frontend-ui-engineering",
@@ -437,11 +446,11 @@
         "model": [
           "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/deepseek-v4.1-flash-1017",
+            "id": "sovereigneg/glm-5.3-flash-tee",
             "variant": "high"
           },
           {
-            "id": "sovereigneg/deepseek-v4-flash-0731",
+            "id": "sovereigneg/deepseek-v4.1-flash-1017",
             "variant": "high"
           }
         ],
