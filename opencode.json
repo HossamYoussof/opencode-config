@@ -196,7 +196,7 @@
         "claude-sonnet-4.5": {
           "name": "Claude Sonnet 4.5",
           "limit": {
-            "context": 200000,
+            "context": 1000000,
             "output": 64000
           },
           "reasoning": true
@@ -353,6 +353,22 @@
             "output": 16384
           }
         },
+        "deepseek-v4.1-flash-1017-tee": {
+          "name": "DeepSeek: DeepSeek V4.1 Flash 1017 (TEE)",
+          "limit": {
+            "context": 1048576,
+            "output": 943718
+          },
+          "reasoning": true
+        },
+        "ergo-1.0": {
+          "name": "Amazon Ergo",
+          "limit": {
+            "context": 1048568,
+            "output": 131072
+          },
+          "reasoning": true
+        },
         "gemini-2.5-flash": {
           "name": "gemini-2.5-flash",
           "limit": {
@@ -427,6 +443,14 @@
         },
         "gemini-4-carbon": {
           "name": "Google: Gemini 4 Carbon",
+          "limit": {
+            "context": 1048576,
+            "output": 943718
+          },
+          "reasoning": true
+        },
+        "gemini-4-neon": {
+          "name": "Google: Gemini 4 Neon",
           "limit": {
             "context": 1048576,
             "output": 943718
@@ -579,6 +603,15 @@
           "reasoning": true,
           "attachment": true
         },
+        "glm-5.3-flash-tee": {
+          "name": "Z.ai: GLM 5.3 Flash (TEE)",
+          "limit": {
+            "context": 1048576,
+            "output": 943718
+          },
+          "reasoning": true,
+          "attachment": true
+        },
         "glm-5.3-flashx": {
           "name": "Z.ai: GLM 5.3 FlashX",
           "limit": {
@@ -588,19 +621,21 @@
           "reasoning": true,
           "attachment": true
         },
-        "gpt-3.5-turbo-16k": {
-          "name": "gpt-3.5-turbo-16k",
+        "glm-5.3-prime": {
+          "name": "Z.ai: GLM 5.3 Prime",
           "limit": {
-            "context": 16385,
-            "output": 4096
-          }
-        },
-        "gpt-4": {
-          "name": "gpt-4",
-          "limit": {
-            "context": 8191,
-            "output": 4096
+            "context": 1000000,
+            "output": 131072
           },
+          "reasoning": true
+        },
+        "glm-5.4": {
+          "name": "Z.ai: GLM 5.4",
+          "limit": {
+            "context": 1048576,
+            "output": 943718
+          },
+          "reasoning": true,
           "attachment": true
         },
         "gpt-4.1": {
@@ -884,6 +919,15 @@
           "reasoning": true,
           "attachment": true
         },
+        "inkling-2-mini": {
+          "name": "Thinking Machines: Inkling 2 Mini",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          },
+          "reasoning": true,
+          "attachment": true
+        },
         "inkling-2-small": {
           "name": "Inkling 2 Small",
           "limit": {
@@ -906,7 +950,7 @@
           "name": "kimi-k2.5",
           "limit": {
             "context": 262144,
-            "output": 131072
+            "output": 235929
           },
           "reasoning": true,
           "attachment": true
@@ -1064,6 +1108,24 @@
           "reasoning": true,
           "attachment": true
         },
+        "minimax-m4": {
+          "name": "MiniMax: MiniMax M4",
+          "limit": {
+            "context": 1000000,
+            "output": 524288
+          },
+          "reasoning": true,
+          "attachment": true
+        },
+        "mistral-large-4-0": {
+          "name": "Mistral: Mistral Large 4",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "reasoning": true,
+          "attachment": true
+        },
         "mistral-nemo-instruct-2407": {
           "name": "mistral-nemo-instruct-2407",
           "limit": {
@@ -1085,6 +1147,14 @@
             "output": 16384
           },
           "attachment": true
+        },
+        "muse-ember": {
+          "name": "Meta: Muse Ember",
+          "limit": {
+            "context": 1048576,
+            "output": 524288
+          },
+          "reasoning": true
         },
         "muse-glimmer-30b": {
           "name": "Muse Glimmer 30B",
@@ -1167,7 +1237,7 @@
           "name": "phi-4",
           "limit": {
             "context": 16384,
-            "output": 16384
+            "output": 14745
           }
         },
         "qwen-2-1.5b-instruct": {
@@ -1412,6 +1482,15 @@
             "output": 16384
           },
           "reasoning": true
+        },
+        "qwen4-35b-a3b": {
+          "name": "Qwen: Qwen4 35B A3B",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "reasoning": true,
+          "attachment": true
         },
         "qwen4-max": {
           "name": "qwen4-max",
