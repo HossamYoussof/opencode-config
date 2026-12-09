@@ -194,7 +194,8 @@ describe('model filtering and normalization', () => {
     assert.equal(normalized[0].limit.context, 1000000);
     assert.equal(normalized[1].id, 'SovereignEG/Qwen3.8-27B-FP8');
     assert.equal(normalized[1].reasoning, true);
-    assert.deepEqual(supportedVariants(normalized[1]), ['low', 'medium', 'high']);
+    // reasoning_effort support (via supported_parameters) maps to the full effort ladder
+    assert.deepEqual(supportedVariants(normalized[1]), ['low', 'medium', 'high', 'xhigh', 'max']);
     assert.equal(normalized[2].id, 'lingsante-3.1-air-vl');
     assert.equal(normalized[2].attachment, true);
     assert.equal(normalized[2].reasoning, true);
@@ -334,9 +335,44 @@ describe('variant support', () => {
     assert.equal(res.changed, true);
   });
 
-  test('pickBestVariant selects highest-priority supported variant for role', () => {
-    assert.equal(pickBestVariant(['low', 'medium', 'high', 'max'], 'oracle'), 'max');
-    assert.equal(pickBestVariant(['low', 'medium', 'high', 'max'], 'explorer'), 'low');
+  test('pickBestVariant selects the effort the role needs, or the nearest supported variant', () => {
+    assert.equal(pickBestVariant(['low', 'medium', 'high', 'max'], 'oracle'), 'high');
+    assert.equal(pickBestVariant(['low', 'medium', 'high'], 'orchestrator'), 'high');
+    assert.equal(pickBestVariant(['low', 'medium', 'high', 'xhigh', 'max'], 'oracle'), 'xhigh');
+    assert.equal(pickBestVariant(['low', 'medium', 'high', 'xhigh', 'max'], 'explorer'), 'low');
+    assert.equal(pickBestVariant(['low', 'medium', 'high', 'xhigh', 'max'], 'designer'), 'medium');
+    assert.equal(pickBestVariant(['low', 'medium', 'high', 'xhigh', 'max'], 'fixer'), 'medium');
+  });
+
+  test('resolveVariant adopts the role-required effort (pinned roles pass currentVariant undefined)', () => {
+    const candidatesById = new Map([
+      ['qwen', { id: 'qwen', reasoning_options: { type: 'effort' } }]
+    ]);
+    const res = resolveVariant({
+      role: 'oracle',
+      currentVariant: undefined,
+      pickedIds: ['qwen'],
+      candidatesById
+    });
+    // Effort type advertises low/medium/high; oracle needs xhigh -> nearest supported is high
+    assert.equal(res.variant, 'high');
+    assert.equal(res.removeVariant, false);
+    assert.equal(res.forced, true);
+  });
+
+  test('resolveVariant keeps a still-compatible current variant (fallback hysteresis)', () => {
+    const candidatesById = new Map([
+      ['a', { id: 'a', variants: ['low', 'high'] }]
+    ]);
+    const res = resolveVariant({
+      role: 'fixer',
+      currentVariant: 'high',
+      pickedIds: ['a'],
+      candidatesById
+    });
+    assert.equal(res.variant, 'high');
+    assert.equal(res.changed, false);
+    assert.equal(res.forced, false);
   });
 
   test('buildReport formats SovereignEG report header and changes', () => {

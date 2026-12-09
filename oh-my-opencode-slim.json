@@ -367,15 +367,7 @@
       "orchestrator": {
         "model": [
           {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/claude-opus-5.5",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/claude-opus-5",
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
             "variant": "high"
           }
         ],
@@ -386,11 +378,9 @@
       "oracle": {
         "model": [
           {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "high"
-          },
-          "sovereigneg/gemini-2.5-pro",
-          "sovereigneg/claude-opus-4.8"
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
+            "variant": "xhigh"
+          }
         ],
         "skills": [
           "code-review-and-quality",
@@ -405,13 +395,8 @@
       },
       "explorer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/deepseek-v4.1-flash-1017",
-            "variant": "low"
-          },
-          {
-            "id": "sovereigneg/deepseek-v4-flash-0731",
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
             "variant": "low"
           }
         ],
@@ -422,9 +407,10 @@
       },
       "designer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
-          "sovereigneg/ling-3.0-flash-vl",
-          "sovereigneg/qwen3.5-flash-02-23"
+          {
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
+            "variant": "medium"
+          }
         ],
         "skills": [
           "frontend-ui-engineering",
@@ -435,14 +421,9 @@
       },
       "fixer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/deepseek-v4.1-flash-1017",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/deepseek-v4-flash-0731",
-            "variant": "high"
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
+            "variant": "medium"
           }
         ],
         "skills": [
