@@ -367,15 +367,7 @@
       "orchestrator": {
         "model": [
           {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/mistral-large-4-0",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/claude-opus-5.5",
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
             "variant": "high"
           }
         ],
@@ -386,13 +378,8 @@
       "oracle": {
         "model": [
           {
-            "id": "sovereigneg/qwen4-max",
-            "variant": "high"
-          },
-          "sovereigneg/gemini-2.5-pro",
-          {
-            "id": "sovereigneg/mistral-large-4-0",
-            "variant": "high"
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
+            "variant": "xhigh"
           }
         ],
         "skills": [
@@ -408,13 +395,8 @@
       },
       "explorer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/inkling-2-mini",
-            "variant": "low"
-          },
-          {
-            "id": "sovereigneg/glm-5.3-flash-tee",
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
             "variant": "low"
           }
         ],
@@ -425,13 +407,8 @@
       },
       "designer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/glm-5.3-flash-tee",
-            "variant": "medium"
-          },
-          {
-            "id": "sovereigneg/inkling-2-mini",
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
             "variant": "medium"
           }
         ],
@@ -444,14 +421,9 @@
       },
       "fixer": {
         "model": [
-          "sovereigneg/qwen3.7-flash",
           {
-            "id": "sovereigneg/glm-5.3-flash-tee",
-            "variant": "high"
-          },
-          {
-            "id": "sovereigneg/deepseek-v4.1-flash-1017",
-            "variant": "high"
+            "id": "sovereigneg/SovereignEG/Qwen3.8-27B-FP8",
+            "variant": "medium"
           }
         ],
         "skills": [

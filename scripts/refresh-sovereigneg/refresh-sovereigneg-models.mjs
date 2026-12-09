@@ -2,13 +2,30 @@
 /**
  * refresh-sovereigneg-models.mjs
  *
- * Picks the best-fit SovereignEG models for each agent role in the
- * `sovereigneg` preset of oh-my-opencode-slim.json using deterministic scoring,
- * and syncs `provider.sovereigneg.models` in opencode.json with the live
- * SovereignEG chat/coding models.
+ * Deterministic refresher for two files:
  *
- * Models are fetched live from the SovereignEG OpenAI-compatible catalog via
- * direct HTTP to https://backend.sovereigneg.com/v1/models (using
+ *   1. opencode.json — syncs `provider.sovereigneg.models` with the live
+ *      SovereignEG chat/coding catalog (adds new models, removes dead
+ *      ones, keeps name/limit/reasoning/attachment metadata).
+ *   2. oh-my-opencode-slim.json — rewrites the `sovereigneg` preset so that
+ *      ALL agent roles (orchestrator, oracle, explorer, designer, fixer) use
+ *      one model — `SovereignEG/Qwen3.8-27B-FP8` by default, taken from
+ *      `global.pinnedModel` in the roles file (override with `--pin-model`,
+ *      pass `""` to disable) — each with the reasoning effort that role
+ *      needs:
+ *
+ *        orchestrator: high    oracle: xhigh    explorer: low
+ *        designer: medium      fixer: medium
+ *
+ *      Pinned roles are written as per-model entries
+ *      `{ "id": "sovereigneg/<model>", "variant": "<effort>" }`; a
+ *      role-level `variant` key is removed. If the pinned model is not in
+ *      the live catalog, that role falls back to deterministic scored
+ *      selection (top-N per the roles file) so the preset never references
+ *      a dead model.
+ *
+ * Models are fetched live from the SovereignEG OpenAI-compatible catalog
+ * via direct HTTP to https://backend.sovereigneg.com/v1/models (using
  * SOVEREIGNEG_API_KEY) and enriched with metadata from opencode.json. Each
  * candidate can optionally be tested with a live chat completion before
  * selection to confirm availability.
@@ -19,9 +36,10 @@
  * Options:
  *   --config <path>           Path to oh-my-opencode-slim.json (default: oh-my-opencode-slim.json)
  *   --roles <path>            Path to sovereigneg-model-roles.json (default: scripts/refresh-sovereigneg/sovereigneg-model-roles.json)
- *   --opencode-config <path>  Path to opencode.json for metadata enrichment (default: opencode.json)
+ *   --opencode-config <path>  Path to opencode.json for metadata enrichment + opencode.json sync (default: opencode.json)
+ *   --pin-model <id>          Model to pin for all roles (default: global.pinnedModel in the roles file; "" disables pinning)
  *   --report <path>           Write markdown change report to this file
- *   --dry-run                 Do not write config; print what would change (models AND variants)
+ *   --dry-run                 Do not write configs; print what would change (models AND variants)
  *   --check                   Exit 1 if changes would be made (models OR variants), 0 if no changes (for CI)
  *   --test-live               Test each candidate model with a live chat completion before selecting
  *   --help                    Show this help
@@ -48,22 +66,27 @@ const ROLE_ORDER = [
   'fixer'
 ];
 
+/** Roles that are always dropped from the preset (not part of this repo's agent set). */
+const REMOVED_ROLES = ['librarian', 'council', 'observer'];
+
 // ---------------------------------------------------------------------------
-// Variant support
+// Variant (reasoning-effort) support
 // ---------------------------------------------------------------------------
 
 /** Default effort ladder for bare effort-type models. */
 const DEFAULT_REASONING_VARIANTS = ['low', 'medium', 'high'];
 
-/** Per-role variant priority (most-preferred first). */
+/**
+ * Reasoning effort each agent role needs. These are the variants the script
+ * writes into the `sovereigneg` preset for every role.
+ */
 const ROLE_VARIANT_PRIORITY = {
-  orchestrator: ['high', 'max', 'xhigh', 'thinking', 'medium', 'low'],
-  oracle: ['max', 'xhigh', 'high', 'thinking', 'medium', 'low'],
-  fixer: ['high', 'max', 'xhigh', 'medium', 'low'],
-  explorer: ['low', 'medium', 'high', 'xhigh', 'max'],
-  designer: ['medium', 'low', 'high', 'xhigh', 'max'],
+  orchestrator: 'high',
+  oracle: 'xhigh',
+  explorer: 'low',
+  designer: 'medium',
+  fixer: 'medium'
 };
-const DEFAULT_VARIANT_PRIORITY = ['medium', 'high', 'low', 'xhigh', 'max'];
 
 /** Nearest-variant chains for hysteresis. */
 const VARIANT_NEAREST = {
@@ -138,10 +161,13 @@ function parseModelArray(arr) {
   });
 }
 
-/** Pick best variant for a model given supported variants + role priority. */
+/** Pick best variant for a model given supported variants + needed effort. */
 function pickBestVariant(supported, role) {
   if (!supported?.length) return null;
-  const priority = ROLE_VARIANT_PRIORITY[role] ?? DEFAULT_VARIANT_PRIORITY;
+  const roleVariant = ROLE_VARIANT_PRIORITY[role];
+  const priority = roleVariant
+    ? ([roleVariant, ...((roleVariant && VARIANT_NEAREST[roleVariant]) || [])].filter((v, i, a) => a.indexOf(v) === i))
+    : ['medium', 'high', 'low', 'xhigh', 'max'];
   const hit = priority.find(v => supported.includes(normalizeVariant(v)));
   return hit ? normalizeVariant(hit) : supported[0];
 }
@@ -160,7 +186,8 @@ function dedupeLowerList(list) {
 
 /**
  * Build the list of variants a model supports.
- * Checks `model.variants` array first, then falls back to `reasoning_options`.
+ * Checks `model.variants` array first, then falls back to `reasoning_options`,
+ * then to `supported_parameters` containing `reasoning_effort`.
  */
 function supportedVariants(model) {
   if (Array.isArray(model?.variants) && model.variants.length > 0) {
@@ -191,7 +218,7 @@ function supportedVariants(model) {
   if (typeof ro === 'string' && ro.trim()) return fromValues([ro]);
 
   if (Array.isArray(model?.supported_parameters) && model.supported_parameters.includes('reasoning_effort')) {
-    return [...DEFAULT_REASONING_VARIANTS];
+    return ['low', 'medium', 'high', 'xhigh', 'max'];
   }
   return [];
 }
@@ -209,7 +236,16 @@ function commonVariants(supportedLists) {
 }
 
 /**
- * Resolve which variant a role should use for its picked models.
+ * Resolve which variant (reasoning effort) a role should use for its picked models.
+ *
+ * Decision order:
+ *  1. ANY picked model advertises no variants -> role gets NO variant key
+ *     (removeVariant when one was set).
+ *  2. The role's current variant is supported by all picked models -> keep it
+ *     (hysteresis; only used for unpinned/fallback roles).
+ *  3. Otherwise adopt the effort the role NEEDS (`ROLE_VARIANT_PRIORITY[role]`),
+ *     or the nearest supported variant when the needed effort is not in the
+ *     common set of the picked models.
  */
 function resolveVariant({ role, currentVariant, pickedIds, candidatesById }) {
   const current = normalizeVariant(currentVariant);
@@ -217,45 +253,39 @@ function resolveVariant({ role, currentVariant, pickedIds, candidatesById }) {
     const m = candidatesById.get(stripModelPrefix(id));
     return supportedVariants(m ?? {});
   });
+  const hasVariant = currentVariant !== undefined && currentVariant !== null;
 
-  const hasKey = currentVariant !== undefined && currentVariant !== null;
-
-  // 1. ANY picked model takes no variant -> role must have NO key.
+  // 1. Any picked model takes no variant -> role must have NO key.
   const emptyIds = pickedIds.filter((id, i) => (supportedLists[i] ?? []).length === 0);
   if (emptyIds.length > 0) {
     const offenders = emptyIds.map((id) => stripModelPrefix(id)).join(', ');
-    if (!hasKey) {
+    if (!hasVariant) {
       return { variant: undefined, removeVariant: false, changed: false, forced: false, warning: `Model(s) ${offenders} advertise no reasoning variants; no variant key needed.` };
     }
-    return { variant: undefined, removeVariant: true, changed: true, forced: true, warning: `Model(s) ${offenders} advertise no reasoning variants; removing variant "${currentVariant}".` };
+    return { variant: undefined, removeVariant: true, changed: true, forced: true, warning: `Model(s) ${offenders} advertise no reasoning variants; removing variant "${current}".` };
   }
 
-  const allCompatible = supportedLists.every((l) => Boolean(current) && l.includes(current));
-  if (current && allCompatible) {
+  // 2. Hysteresis: keep a current variant every picked model supports.
+  if (hasVariant && supportedLists.every((l) => l.includes(current))) {
     return { variant: currentVariant, removeVariant: false, changed: false, forced: false, warning: null };
   }
 
-  if (!hasKey) {
-    return { variant: undefined, removeVariant: false, changed: false, forced: false, warning: 'Picked models support reasoning variants but no variant key is set; leaving key absent.' };
-  }
-
+  // 3. Adopt the effort the role needs, or the nearest supported variant.
+  const needed = normalizeVariant(ROLE_VARIANT_PRIORITY[role] ?? 'medium');
+  const nearest = (VARIANT_NEAREST[needed] ?? []).filter((v) => v !== needed);
   const common = commonVariants(supportedLists);
-  const priority = ROLE_VARIANT_PRIORITY[role] ?? DEFAULT_VARIANT_PRIORITY;
-  const nearest = (current && VARIANT_NEAREST[current]) || [];
+  const pools = common.length > 0 ? [common, supportedLists[0]] : [supportedLists[0]];
 
-  if (common.length > 0) {
-    const ordered = [...nearest, ...priority];
-    const hit = ordered.find((v) => common.includes(normalizeVariant(v)));
-    const chosen = hit != null ? normalizeVariant(hit) : common[0];
-    return { variant: chosen, removeVariant: false, changed: normalizeVariant(chosen) !== current, forced: true, warning: null };
+  for (const pool of pools) {
+    if (!pool?.length) continue;
+    const picked = [needed, ...nearest].find((v) => pool.includes(v)) ?? pool[0];
+    const warning = common.length > 0
+      ? (picked === needed ? null : `Needed effort "${needed}" not supported by all picked models; using "${picked}".`)
+      : (picked === needed ? null : `No common variant across picked models; using primary model's "${picked}".`);
+    return { variant: picked, removeVariant: false, changed: normalizeVariant(picked) !== current, forced: true, warning };
   }
 
-  const primaryFirst = (supportedLists[0] ?? [])[0];
-  if (primaryFirst) {
-    return { variant: primaryFirst, removeVariant: false, changed: normalizeVariant(primaryFirst) !== current, forced: true, warning: `No common variant across picked models; using primary model's "${primaryFirst}".` };
-  }
-
-  throw new Error('unreachable: primary empty should have returned in step 1');
+  throw new Error('unreachable: primary-empty should have returned in step 1');
 }
 
 // ---------------------------------------------------------------------------
@@ -326,8 +356,9 @@ function prepareOpencodeConfigUpdate(opencodeConfigPath, candidates) {
   const removed = [...prevKeys].filter(k => !nextKeys.has(k));
 
   obj.provider.sovereigneg.models = nextModels;
-  const newRaw = JSON.stringify(obj, null, 2);
-  return { path: full, changed: newRaw !== raw, newRaw, added, removed };
+  const newRaw = JSON.stringify(obj, null, 2) + '\n';
+  const oldNormalized = JSON.stringify(JSON.parse(raw), null, 2) + '\n';
+  return { path: full, changed: newRaw !== oldNormalized, newRaw, added, removed };
 }
 
 const NON_CHAT_MODEL_RE = /(?:^|\/|-)(?:embed|minilm|bge|e5|clip|rerank|flux|bria|fibo|pro-image|whisper|tts|safety|guard)(?:-|$|\/|[a-z]*)/i;
@@ -389,6 +420,10 @@ function normalizeModels(rawModels, opencodeModels = {}) {
   }
   return models;
 }
+
+// ---------------------------------------------------------------------------
+// Scoring (fallback roles only — every role is normally pinned to one model)
+// ---------------------------------------------------------------------------
 
 function log10(x) { return Math.log10(Math.max(1, x)); }
 function normalizeContext(ctx, max) { return Math.min(1, log10(ctx) / max); }
@@ -484,6 +519,10 @@ function pickTopN(models, scored, currentModels, keepMargin, n) {
   return topN;
 }
 
+// ---------------------------------------------------------------------------
+// CLI helpers
+// ---------------------------------------------------------------------------
+
 function loadConfig(path) {
   const full = resolve(ROOT, path);
   if (!existsSync(full)) exit(1, `Config not found: ${full}`);
@@ -503,7 +542,8 @@ function loadRoles(path) {
 }
 
 function formatDiff(oldArr, newArr) {
-  const normalize = (arr) => (arr || []).map(m => typeof m === 'string' ? m : `${m.id}:${m.variant ?? ''}`);
+  const asList = (arr) => (Array.isArray(arr) ? arr : (arr == null ? [] : [arr]));
+  const normalize = (arr) => asList(arr).map(m => typeof m === 'string' ? m : `${m.id}:${m.variant ?? ''}`);
   const oldStr = JSON.stringify(normalize(oldArr));
   const newStr = JSON.stringify(normalize(newArr));
   if (oldStr === newStr) return '  (unchanged)';
@@ -530,7 +570,11 @@ function buildReport(results, configObj) {
   for (const r of results) {
     const role = r.role;
     const old = configObj.presets.sovereigneg?.[role]?.model;
-    const newModels = r.pickedSerialized ?? [];
+    // Effective new display: pinned roles show the per-model {id, variant} entries;
+    // fallback roles show the model list plus any role-level variant.
+    const newModels = r.pinned
+      ? (Array.isArray(r.modelValue) ? r.modelValue : [r.modelValue])
+      : (r.modelValue ?? r.pickedSerialized ?? []);
     const diff = formatDiff(old, newModels);
     const oldVariant = configObj.presets.sovereigneg?.[role]?.variant;
     const newVariant = r.removeVariant ? undefined : r.variant;
@@ -540,19 +584,9 @@ function buildReport(results, configObj) {
     lines.push(`### ${role}`);
     lines.push(`model: ${diff}`);
     lines.push(`variant: ${vdiff}`);
-    const perModelVariants = (r.picked ?? []).filter(p => typeof p === 'object' && p.variant);
-    if (perModelVariants.length) {
-      lines.push(`  per-model variants:`);
-      for (const m of perModelVariants) {
-        lines.push(`    - ${stripModelPrefix(m.id)}: ${m.variant}`);
-      }
-    }
-    if (r.variantChanged) {
-      lines.push(`  variant ${JSON.stringify(oldVariant)} → ${JSON.stringify(newVariant)}${r.variantForced ? ' (forced: previous variant unsupported)' : ''}`);
-    }
+    if (r.pinned) lines.push(`  *Pinned to ${r.variant ?? '(no variant)'}*`);
+    if (r.fallback) lines.push(`  **FALLBACK**: pinned model unavailable; scored selection used`);
     if (r.variantWarning) lines.push(`  **VARIANT NOTE**: ${r.variantWarning}`);
-    if (r.sharesWith?.length) lines.push(`  *Shares model(s) with: ${r.sharesWith.join(', ')}*`);
-    if (r.forced) lines.push(`  **FORCED REPLACEMENT**: previous model unavailable`);
     lines.push('');
   }
   if (!any) {
@@ -583,6 +617,7 @@ function parseArgs() {
     config: DEFAULT_CONFIG,
     roles: DEFAULT_ROLES,
     opencodeConfig: DEFAULT_OPENCODE_CONFIG,
+    pinModel: null,
     report: null,
     dryRun: false,
     check: false,
@@ -595,6 +630,7 @@ function parseArgs() {
     else if (a === '--config') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.config = args[++i]; }
     else if (a === '--roles') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.roles = args[++i]; }
     else if (a === '--opencode-config') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.opencodeConfig = args[++i]; }
+    else if (a === '--pin-model') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.pinModel = args[++i]; }
     else if (a === '--report') { if (i + 1 >= args.length) exit(1, `Missing value for ${a}`); opts.report = args[++i]; }
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--check') opts.check = true;
@@ -614,15 +650,25 @@ async function main() {
     console.log(`
 Usage: node scripts/refresh-sovereigneg/refresh-sovereigneg-models.mjs [options]
 
-Picks top SovereignEG models per role AND validates each role's variant against
-the picked models' supported variants.
+Syncs \`provider.sovereigneg.models\` in opencode.json with the live
+SovereignEG catalog, and pins EVERY agent in the \`sovereigneg\` preset of
+oh-my-opencode-slim.json to one model (default: SovereignEG/Qwen3.8-27B-FP8),
+each with the reasoning effort it needs:
+
+  orchestrator: high   oracle: xhigh   explorer: low
+  designer: medium     fixer: medium
+
+If the pinned model disappears from the live catalog, that role falls back
+to deterministic scored selection (top-N per the roles file) so the preset
+never references a dead model.
 
 Options:
   --config <path>           Path to oh-my-opencode-slim.json (default: ${DEFAULT_CONFIG})
   --roles <path>            Path to sovereigneg-model-roles.json (default: ${DEFAULT_ROLES})
-  --opencode-config <path>  Path to opencode.json for metadata enrichment (default: ${DEFAULT_OPENCODE_CONFIG})
+  --opencode-config <path>  Path to opencode.json for metadata enrichment + sync (default: ${DEFAULT_OPENCODE_CONFIG})
+  --pin-model <id>          Model to pin for all roles (default: global.pinnedModel in roles file; "" disables pinning)
   --report <path>           Write markdown report to file
-  --dry-run                 Do not write config; print what would change (models AND variants)
+  --dry-run                 Do not write configs; print what would change (models AND variants)
   --check                   Exit 1 if changes would be made (models OR variants), 0 if no changes
   --test-live               Test each candidate model with a live chat completion before selecting
   --help                    Show this help
@@ -636,6 +682,9 @@ Options:
   if (!config.presets?.sovereigneg) exit(2, 'Missing presets.sovereigneg in config');
   const preset = config.presets.sovereigneg;
   const apiBase = rolesConfig.global?.apiBase || SOVEREIGNEG_API_BASE;
+  const pinModel = opts.pinModel !== null
+    ? stripModelPrefix(opts.pinModel)
+    : stripModelPrefix(rolesConfig.global?.pinnedModel ?? '');
 
   // Fetch and filter SovereignEG models
   let rawModels;
@@ -677,7 +726,21 @@ Options:
   const workingCandidates = eligibleCandidates.filter(m => workingIds.has(m.id));
   if (workingCandidates.length === 0) exit(5, 'No working SovereignEG models after live testing');
 
-  // Score each model for each role
+  const candidatesById = new Map(workingCandidates.map((m) => [stripModelPrefix(m.id), m]));
+
+  // Pin resolution: roles file default overridable via --pin-model ("" disables).
+  let pinCandidate;
+  if (pinModel) {
+    pinCandidate = candidatesById.get(pinModel);
+    if (!pinCandidate) {
+      if (opts.pinModel !== null) {
+        exit(7, `Pinned model "${opts.pinModel}" not found in the live SovereignEG catalog`);
+      }
+      warn(`Pinned model "${pinModel}" not found in the live catalog; roles will use scored selection`);
+    }
+  }
+
+  // Score each model for each role (used by fallback selection + report pool)
   const scoredByRole = {};
   for (const role of ROLE_ORDER) {
     const roleCfg = rolesConfig.roles[role];
@@ -688,94 +751,64 @@ Options:
     }));
   }
 
-  const candidatesById = new Map(workingCandidates.map((m) => [stripModelPrefix(m.id), m]));
-
-  // Pick top N per role with hysteresis (N from role config)
   const results = [];
-  const modelToRoles = new Map();
   for (const role of ROLE_ORDER) {
     const roleCfg = rolesConfig.roles[role];
     const n = roleCfg.modelCount || 3;
     const currentRaw = preset[role]?.model || [];
     const currentParsed = parseModelArray(currentRaw);
-    const currentVariant = preset[role]?.variant;
+    const currentRoleVariant = preset[role]?.variant;
 
-    const scored = scoredByRole[role];
-    const pin = roleCfg.pin || [];
     let picked;
-    let forced = false;
     let pinned = false;
+    let fallback = false;
 
-    if (pin.length > 0) {
-      const eligiblePins = pin.filter(p => workingCandidates.some(c => c.id === stripModelPrefix(p)));
-      if (eligiblePins.length >= n) {
-        picked = eligiblePins.slice(0, n);
-        pinned = true;
-      } else if (eligiblePins.length > 0) {
-        const others = scored.filter(s => !eligiblePins.includes(s.model.id)).slice(0, n - eligiblePins.length);
-        picked = [...eligiblePins, ...others.map(o => o.model.id)].filter(Boolean);
-        pinned = true;
-      } else {
-        forced = true;
-      }
-    }
-
-    if (!picked) {
+    if (pinCandidate) {
+      picked = [pinCandidate.id];
+      pinned = true;
+    } else {
       const currentStripped = currentParsed.map(p => p.id);
       const missing = currentStripped.some((m) => m && !candidatesById.has(m));
-      if (missing) forced = true;
-      picked = pickTopN(workingCandidates, scored, currentStripped, roleCfg.keepMargin || 0.15, n);
+      if (pinned === false && pinModel) fallback = true;
+      if (missing) warn(`Role "${role}": current model no longer in live catalog; replacing`);
+      picked = pickTopN(workingCandidates, scoredByRole[role], currentStripped, roleCfg.keepMargin || 0.15, n);
     }
 
-    // Build per-model variant assignments for picked models
-    const pickedWithVariants = picked.map((modelId) => {
-      const stripped = stripModelPrefix(modelId);
-      const currentMatch = currentParsed.find(p => p.id === stripped);
-      if (currentMatch?.variant) {
-        const supported = supportedVariants(candidatesById.get(stripped) ?? {});
-        if (supported.includes(currentMatch.variant)) {
-          return { id: modelId, variant: currentMatch.variant };
-        }
-      }
-      const supported = supportedVariants(candidatesById.get(stripped) ?? {});
-      const variant = pickBestVariant(supported, role);
-      return variant ? { id: modelId, variant } : modelId;
-    });
-
-    const firstVariant = pickedWithVariants[0] && typeof pickedWithVariants[0] === 'object' ? pickedWithVariants[0].variant : null;
-    const allSameVariant = pickedWithVariants.every(m => typeof m === 'object' && m.variant === firstVariant);
-    const agentVariantForResolve = (currentVariant !== undefined && currentVariant !== null)
-      ? (allSameVariant && firstVariant ? firstVariant : currentVariant)
-      : undefined;
-
+    // Pinned roles ignore any previously stored variant (they get the effort
+    // the role NEEDS); fallback roles may keep a still-compatible variant.
     const vr = resolveVariant({
       role,
-      currentVariant: agentVariantForResolve,
+      currentVariant: pinned ? undefined : currentRoleVariant,
       pickedIds: picked,
       candidatesById,
     });
 
-    for (const m of picked) {
-      if (!modelToRoles.has(m)) modelToRoles.set(m, []);
-      modelToRoles.get(m).push(role);
+    let modelValue;
+    let roleVariant;
+    const pinnedRef = ensureSovereignegPrefix(pinCandidate?.id ?? '');
+    if (pinned) {
+      // Single model per role; the effort travels with the model entry.
+      modelValue = vr.variant
+        ? [{ id: pinnedRef, variant: vr.variant }]
+        : pinnedRef;
+    } else {
+      // Fallback: multi-model list, role-level variant when resolvable.
+      modelValue = picked.map((modelId) => ensureSovereignegPrefix(modelId));
+      roleVariant = vr.variant;
     }
 
     results.push({
       role,
-      picked: pickedWithVariants,
-      pickedSerialized: serializeModelArray(
-        pickedWithVariants.map(p => typeof p === 'string' ? { id: p, variant: null } : p)
-      ),
-      old: currentRaw,
+      modelValue,
       variant: vr.variant,
       removeVariant: vr.removeVariant === true,
-      oldVariant: currentVariant,
+      old: currentRaw,
+      oldVariant: currentRoleVariant,
       variantChanged: vr.changed,
       variantForced: vr.forced,
       variantWarning: vr.warning,
-      sharesWith: modelToRoles.get(picked[0])?.filter(r => r !== role) || [],
-      forced,
       pinned,
+      fallback,
       allCandidates: workingCandidates
     });
   }
@@ -786,21 +819,25 @@ Options:
     if (!newConfig.presets.sovereigneg[r.role]) {
       newConfig.presets.sovereigneg[r.role] = { skills: [] };
     }
-    newConfig.presets.sovereigneg[r.role].model = serializeModelArray(
-      r.picked.map(p => typeof p === 'string' ? { id: p, variant: null } : p)
-    );
-    if (r.removeVariant) {
+    newConfig.presets.sovereigneg[r.role].model = r.modelValue;
+    if (r.pinned) {
+      // Per-model entries carry the effort; drop any stale role-level key.
       delete newConfig.presets.sovereigneg[r.role].variant;
-    } else if (r.variantChanged && r.variant != null) {
+    } else if (r.variant && !r.removeVariant) {
       newConfig.presets.sovereigneg[r.role].variant = r.variant;
+    } else {
+      delete newConfig.presets.sovereigneg[r.role].variant;
     }
   }
-  for (const role of ['librarian', 'council', 'observer']) {
+  for (const role of REMOVED_ROLES) {
     delete newConfig.presets.sovereigneg[role];
   }
 
-  const newRaw = JSON.stringify(newConfig, null, 2);
-  const presetChanged = newRaw !== configRaw;
+  // Compare canonical JSON so trailing-newline/whitespace differences do not
+  // count as changes; write canonical form with a trailing newline.
+  const newRaw = JSON.stringify(newConfig, null, 2) + '\n';
+  const oldNormalized = JSON.stringify(JSON.parse(configRaw), null, 2) + '\n';
+  const presetChanged = newRaw !== oldNormalized;
   const opencodeUpdate = prepareOpencodeConfigUpdate(opts.opencodeConfig, workingCandidates);
   const changed = presetChanged || opencodeUpdate.changed;
 
@@ -834,7 +871,7 @@ Options:
     log(`Updated ${opencodeUpdate.path}`);
   }
   if (!changed) {
-    log('No changes — config already optimal');
+    log('No changes — configs already optimal');
   }
 }
 
@@ -888,6 +925,7 @@ export {
   ROLE_VARIANT_PRIORITY,
   VARIANT_NEAREST,
   DEFAULT_REASONING_VARIANTS,
+  REMOVED_ROLES,
   isNonChatModel,
   normalizeModels,
   buildOpencodeModelsMap,

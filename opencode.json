@@ -902,11 +902,27 @@
           },
           "reasoning": true
         },
+        "hy4": {
+          "name": "Tencent: Hy4",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          },
+          "reasoning": true
+        },
+        "hy4-flash": {
+          "name": "Tencent: Hy4 flash",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          },
+          "reasoning": true
+        },
         "hy4-preview": {
           "name": "Tencent: Hy4 preview",
           "limit": {
             "context": 1048576,
-            "output": 64000
+            "output": 262144
           },
           "reasoning": true
         },
@@ -993,8 +1009,8 @@
         "ling-3.0-flash": {
           "name": "Ling-3.0-flash",
           "limit": {
-            "context": 131072,
-            "output": 16384
+            "context": 262144,
+            "output": 32768
           },
           "reasoning": true
         },
@@ -1002,7 +1018,7 @@
           "name": "ling-3.0-flash-vl",
           "limit": {
             "context": 131072,
-            "output": 16384
+            "output": 32768
           },
           "reasoning": true,
           "attachment": true
@@ -1152,7 +1168,7 @@
           "name": "Meta: Muse Ember",
           "limit": {
             "context": 1048576,
-            "output": 524288
+            "output": 943718
           },
           "reasoning": true
         },
