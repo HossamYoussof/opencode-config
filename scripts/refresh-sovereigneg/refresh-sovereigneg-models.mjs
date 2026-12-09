@@ -356,8 +356,9 @@ function prepareOpencodeConfigUpdate(opencodeConfigPath, candidates) {
   const removed = [...prevKeys].filter(k => !nextKeys.has(k));
 
   obj.provider.sovereigneg.models = nextModels;
-  const newRaw = JSON.stringify(obj, null, 2);
-  return { path: full, changed: newRaw !== raw, newRaw, added, removed };
+  const newRaw = JSON.stringify(obj, null, 2) + '\n';
+  const oldNormalized = JSON.stringify(JSON.parse(raw), null, 2) + '\n';
+  return { path: full, changed: newRaw !== oldNormalized, newRaw, added, removed };
 }
 
 const NON_CHAT_MODEL_RE = /(?:^|\/|-)(?:embed|minilm|bge|e5|clip|rerank|flux|bria|fibo|pro-image|whisper|tts|safety|guard)(?:-|$|\/|[a-z]*)/i;
@@ -832,8 +833,11 @@ Options:
     delete newConfig.presets.sovereigneg[role];
   }
 
-  const newRaw = JSON.stringify(newConfig, null, 2);
-  const presetChanged = newRaw !== configRaw;
+  // Compare canonical JSON so trailing-newline/whitespace differences do not
+  // count as changes; write canonical form with a trailing newline.
+  const newRaw = JSON.stringify(newConfig, null, 2) + '\n';
+  const oldNormalized = JSON.stringify(JSON.parse(configRaw), null, 2) + '\n';
+  const presetChanged = newRaw !== oldNormalized;
   const opencodeUpdate = prepareOpencodeConfigUpdate(opts.opencodeConfig, workingCandidates);
   const changed = presetChanged || opencodeUpdate.changed;
 

@@ -115,14 +115,14 @@
       "orchestrator": {
         "model": [
           {
-            "id": "opencode/beam-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "high"
           },
+          "opencode/big-pickle",
           {
             "id": "opencode/nemotron-3.5-super-vl-free",
             "variant": "high"
-          },
-          "opencode/big-pickle"
+          }
         ],
         "skills": [
           "*"
@@ -132,12 +132,12 @@
         "model": [
           "opencode/big-pickle",
           {
-            "id": "opencode/seaglass-alpha-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "high"
           },
           {
-            "id": "opencode/tidepool-alpha-free",
-            "variant": "high"
+            "id": "opencode/tinsel-alpha-free",
+            "variant": "max"
           }
         ],
         "skills": [
@@ -176,12 +176,12 @@
             "variant": "high"
           },
           {
-            "id": "opencode/deepseek-v4.1-flash-free",
+            "id": "opencode/subq-savant-1.4-free",
             "variant": "low"
           },
           {
-            "id": "opencode/nemotron-3.5-super-vl-free",
-            "variant": "medium"
+            "id": "opencode/tinsel-alpha-free",
+            "variant": "max"
           },
           "opencode/big-pickle"
         ],
@@ -202,7 +202,7 @@
             "id": "opencode/deepseek-v4.1-flash-free",
             "variant": "high"
           },
-          "opencode/mimo-v2.6-flash-free",
+          "opencode/nemotron-3.5-lightning-free",
           "opencode/big-pickle"
         ],
         "skills": [
