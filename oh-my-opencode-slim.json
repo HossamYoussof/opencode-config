@@ -136,8 +136,8 @@
             "variant": "high"
           },
           {
-            "id": "opencode/tinsel-alpha-free",
-            "variant": "max"
+            "id": "opencode/muse-ember-1.1-free",
+            "variant": "high"
           }
         ],
         "skills": [
@@ -180,8 +180,8 @@
             "variant": "low"
           },
           {
-            "id": "opencode/tinsel-alpha-free",
-            "variant": "max"
+            "id": "opencode/muse-ember-1.1-free",
+            "variant": "medium"
           },
           "opencode/big-pickle"
         ],
