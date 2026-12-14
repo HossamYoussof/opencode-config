@@ -353,6 +353,13 @@
             "output": 16384
           }
         },
+        "deepseek-v4.1-flash-1017-spot": {
+          "name": "DeepSeek V4.1 Flash 1017 Spot",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        },
         "deepseek-v4.1-flash-1017-tee": {
           "name": "DeepSeek: DeepSeek V4.1 Flash 1017 (TEE)",
           "limit": {
@@ -706,7 +713,7 @@
           "name": "gpt-5-mini",
           "limit": {
             "context": 400000,
-            "output": 128000
+            "output": 360000
           },
           "reasoning": true
         },
@@ -714,7 +721,7 @@
           "name": "gpt-5-nano",
           "limit": {
             "context": 400000,
-            "output": 128000
+            "output": 360000
           },
           "reasoning": true
         },
@@ -846,6 +853,14 @@
           },
           "reasoning": true
         },
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "reasoning": true
+        },
         "gpt-oss-120b": {
           "name": "gpt-oss-120b",
           "limit": {
@@ -894,14 +909,6 @@
           },
           "reasoning": true
         },
-        "hy3": {
-          "name": "hy3",
-          "limit": {
-            "context": 262144,
-            "output": 128000
-          },
-          "reasoning": true
-        },
         "hy4": {
           "name": "Tencent: Hy4",
           "limit": {
@@ -918,19 +925,11 @@
           },
           "reasoning": true
         },
-        "hy4-preview": {
-          "name": "Tencent: Hy4 preview",
-          "limit": {
-            "context": 1048576,
-            "output": 262144
-          },
-          "reasoning": true
-        },
         "inkling": {
           "name": "Inkling FP4",
           "limit": {
-            "context": 524288,
-            "output": 471859
+            "context": 1048576,
+            "output": 262144
           },
           "reasoning": true,
           "attachment": true
@@ -1075,6 +1074,20 @@
           },
           "attachment": true
         },
+        "medertas-27b": {
+          "name": "MedErtas-v0.1-27B-LS",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
+        },
+        "medertas-31b": {
+          "name": "MedErtas-v0.1-31B-LS",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
+        },
         "meta-llama-3.1-8b-instruct-turbo": {
           "name": "meta-llama-3.1-8b-instruct-turbo",
           "limit": {
@@ -1172,6 +1185,14 @@
           },
           "reasoning": true
         },
+        "muse-ember-1.1-free": {
+          "name": "Meta: Muse Ember 1.1 (free)",
+          "limit": {
+            "context": 1048576,
+            "output": 524288
+          },
+          "reasoning": true
+        },
         "muse-glimmer-30b": {
           "name": "Muse Glimmer 30B",
           "limit": {
@@ -1240,14 +1261,6 @@
             "output": 16384
           },
           "attachment": true
-        },
-        "o3": {
-          "name": "o3",
-          "limit": {
-            "context": 200000,
-            "output": 100000
-          },
-          "reasoning": true
         },
         "phi-4": {
           "name": "phi-4",
@@ -1503,7 +1516,7 @@
           "name": "Qwen: Qwen4 35B A3B",
           "limit": {
             "context": 1048576,
-            "output": 65536
+            "output": 16384
           },
           "reasoning": true,
           "attachment": true
