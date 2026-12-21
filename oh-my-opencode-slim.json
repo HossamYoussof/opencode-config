@@ -176,12 +176,12 @@
             "variant": "high"
           },
           {
-            "id": "opencode/subq-savant-1.4-free",
+            "id": "opencode/deepseek-v4.1-flash-free",
             "variant": "low"
           },
           {
-            "id": "opencode/muse-ember-1.1-free",
-            "variant": "medium"
+            "id": "opencode/subq-savant-1.4-free",
+            "variant": "low"
           },
           "opencode/big-pickle"
         ],

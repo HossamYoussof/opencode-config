@@ -368,6 +368,28 @@
           },
           "reasoning": true
         },
+        "deepseek-v4.1-flash-1214": {
+          "name": "deepseek-v4.1-flash-1214",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          },
+          "reasoning": true
+        },
+        "deepseek-v4.1-flash-1214-fast": {
+          "name": "DeepSeek V4.1 Flash 1214 Fast",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        },
+        "deepseek-v4.1-flash-1214-spot": {
+          "name": "DeepSeek V4.1 Flash 1214 Spot",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        },
         "ergo-1.0": {
           "name": "Amazon Ergo",
           "limit": {
@@ -464,6 +486,14 @@
           },
           "reasoning": true
         },
+        "gemini-helium": {
+          "name": "Google: Gemini Helium",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "reasoning": true
+        },
         "gemma-2-27b-it": {
           "name": "Gemma-2 Instruct (27B)",
           "limit": {
@@ -536,15 +566,6 @@
             "output": 16384
           }
         },
-        "glm-4.5v": {
-          "name": "GLM 4.5V",
-          "limit": {
-            "context": 65536,
-            "output": 16384
-          },
-          "reasoning": true,
-          "attachment": true
-        },
         "glm-4.6": {
           "name": "glm-4.6",
           "limit": {
@@ -572,16 +593,16 @@
         "glm-5": {
           "name": "glm-5",
           "limit": {
-            "context": 202752,
-            "output": 131072
+            "context": 198000,
+            "output": 128000
           },
           "reasoning": true
         },
         "glm-5.1": {
           "name": "glm-5.1",
           "limit": {
-            "context": 202752,
-            "output": 131072
+            "context": 200000,
+            "output": 128000
           },
           "reasoning": true
         },
@@ -956,7 +977,7 @@
           "name": "Thinking Machines: Inkling Small",
           "limit": {
             "context": 524288,
-            "output": 16384
+            "output": 262144
           },
           "reasoning": true,
           "attachment": true
@@ -1012,15 +1033,6 @@
             "output": 32768
           },
           "reasoning": true
-        },
-        "ling-3.0-flash-vl": {
-          "name": "ling-3.0-flash-vl",
-          "limit": {
-            "context": 131072,
-            "output": 32768
-          },
-          "reasoning": true,
-          "attachment": true
         },
         "lingsante-3.1-air-vl": {
           "name": "lingsante-3.1-air-vl",
@@ -1181,17 +1193,17 @@
           "name": "Meta: Muse Ember",
           "limit": {
             "context": 1048576,
-            "output": 943718
-          },
-          "reasoning": true
-        },
-        "muse-ember-1.1-free": {
-          "name": "Meta: Muse Ember 1.1 (free)",
-          "limit": {
-            "context": 1048576,
             "output": 524288
           },
           "reasoning": true
+        },
+        "muse-glimmer-1.5-30b": {
+          "name": "muse-glimmer-1.5-30b",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          },
+          "attachment": true
         },
         "muse-glimmer-30b": {
           "name": "Muse Glimmer 30B",
@@ -1567,6 +1579,13 @@
             "output": 16384
           },
           "reasoning": true
+        },
+        "SovereignEG/Qwen4-35B-A3B": {
+          "name": "Qwen4-35B-A3B",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
         },
         "step-3.7-flash": {
           "name": "step-3.7-flash",
