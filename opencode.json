@@ -193,6 +193,14 @@
           },
           "reasoning": true
         },
+        "claude-opus-5.6": {
+          "name": "Claude Opus 5.6",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "reasoning": true
+        },
         "claude-sonnet-4.5": {
           "name": "Claude Sonnet 4.5",
           "limit": {
@@ -219,6 +227,14 @@
         },
         "claude-sonnet-5.5": {
           "name": "Claude Sonnet 5.5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "reasoning": true
+        },
+        "claude-sonnet-5.6": {
+          "name": "Claude Sonnet 5.6",
           "limit": {
             "context": 1000000,
             "output": 128000
@@ -601,8 +617,8 @@
         "glm-5.1": {
           "name": "glm-5.1",
           "limit": {
-            "context": 200000,
-            "output": 128000
+            "context": 202752,
+            "output": 65535
           },
           "reasoning": true
         },
@@ -973,15 +989,6 @@
           "reasoning": true,
           "attachment": true
         },
-        "inkling-small": {
-          "name": "Thinking Machines: Inkling Small",
-          "limit": {
-            "context": 524288,
-            "output": 262144
-          },
-          "reasoning": true,
-          "attachment": true
-        },
         "kimi-k2.5": {
           "name": "kimi-k2.5",
           "limit": {
@@ -1026,13 +1033,13 @@
           "reasoning": true,
           "attachment": true
         },
-        "ling-3.0-flash": {
-          "name": "Ling-3.0-flash",
+        "ling-3.3-flash": {
+          "name": "ling-3.3-flash",
           "limit": {
             "context": 262144,
-            "output": 32768
+            "output": 16384
           },
-          "reasoning": true
+          "attachment": true
         },
         "lingsante-3.1-air-vl": {
           "name": "lingsante-3.1-air-vl",
@@ -1054,7 +1061,7 @@
           "name": "nim/meta/llama-3.1-8b-instruct",
           "limit": {
             "context": 131072,
-            "output": 117964
+            "output": 16384
           }
         },
         "llama-3.2-3b-instruct": {
@@ -1224,14 +1231,6 @@
           "limit": {
             "context": 1048576,
             "output": 943718
-          },
-          "reasoning": true
-        },
-        "nemotron-3-nano-30b-a3b": {
-          "name": "nemotron-3-nano-30b-a3b",
-          "limit": {
-            "context": 262144,
-            "output": 235929
           },
           "reasoning": true
         },
@@ -1477,7 +1476,7 @@
           "name": "Qwen: Qwen3.7 Flash",
           "limit": {
             "context": 1000000,
-            "output": 65536
+            "output": 131072
           },
           "reasoning": true,
           "attachment": true
