@@ -114,13 +114,13 @@
     "opencode": {
       "orchestrator": {
         "model": [
-          {
-            "id": "opencode/subq-savant-1.4-free",
-            "variant": "high"
-          },
           "opencode/big-pickle",
           {
             "id": "opencode/nemotron-3.5-super-vl-free",
+            "variant": "high"
+          },
+          {
+            "id": "opencode/muse-ember-1.1-free",
             "variant": "high"
           }
         ],
@@ -132,11 +132,11 @@
         "model": [
           "opencode/big-pickle",
           {
-            "id": "opencode/subq-savant-1.4-free",
+            "id": "opencode/muse-ember-1.1-free",
             "variant": "high"
           },
           {
-            "id": "opencode/muse-ember-1.1-free",
+            "id": "opencode/nemotron-3.5-super-vl-free",
             "variant": "high"
           }
         ],
@@ -180,8 +180,8 @@
             "variant": "low"
           },
           {
-            "id": "opencode/subq-savant-1.4-free",
-            "variant": "low"
+            "id": "opencode/muse-ember-1.1-free",
+            "variant": "medium"
           },
           "opencode/big-pickle"
         ],
